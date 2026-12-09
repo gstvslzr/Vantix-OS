@@ -1,0 +1,4 @@
+*.iso
+*.iso.part*
+*.img
+.DS_Store

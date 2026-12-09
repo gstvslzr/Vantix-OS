@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vantix OS — Desktop Shell v1.0</title>
+<!--
+  Vantix OS Desktop Shell v1.0  (working name — change BRAND below)
+  Single-file HTML5. No external requests by default. No telemetry.
+  Off-machine traffic: NONE unless the user turns on a feature marked "NETWORK" in Privacy Center.
+  Local-only traffic: optional calls to a local Ollama server (http://localhost:11434) from the
+  Assistant and Model Manager. For file:// pages, Ollama must allow the origin (OLLAMA_ORIGINS="*" or "null").
+  THEME: placeholder. Swap the :root variables once the ROBOTEdge / MyCryptoTrades theme is provided.
+-->
+<style>
+:root{
+  /* ===== THEME TOKENS (PLACEHOLDER — replace with ROBOTEdge/MyCryptoTrades values) ===== */
+  --bg:#070b14; --bg2:#0c1322; --panel:rgba(16,24,42,.78); --panel-solid:#101a2e;
+  --line:rgba(120,160,255,.14); --text:#e6edf7; --muted:#8a9ab5;
+  --accent:#22d3ee; --accent2:#a78bfa; --good:#34d399; --warn:#fbbf24; --bad:#f87171;
+  --glow:0 0 0 1px rgba(34,211,238,.25),0 10px 40px rgba(0,0,0,.55);
+  --radius:14px; --font:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+  --scale:1; --ease:cubic-bezier(.2,.8,.2,1);
+}
+body.light{
+  --bg:#eef2f8; --bg2:#ffffff; --panel:rgba(255,255,255,.86); --panel-solid:#fff;
+  --line:rgba(20,40,80,.12); --text:#0f1a2c; --muted:#5b6b85;
+  --glow:0 0 0 1px rgba(14,116,144,.2),0 10px 30px rgba(20,40,80,.15);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--font);color:var(--text);background:var(--bg);font-size:calc(14px*var(--scale));user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical;width:100%;font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+
+/* ===== Wallpaper ===== */
+#wall{position:fixed;inset:0;z-index:0;background:
+  radial-gradient(1200px 700px at 15% 10%,rgba(34,211,238,.18),transparent 60%),
+  radial-gradient(900px 600px at 85% 90%,rgba(167,139,250,.18),transparent 60%),
+  linear-gradient(160deg,var(--bg),var(--bg2));}
+#wall canvas{position:absolute;inset:0;opacity:.55}
+
+/* ===== Boot ===== */
+#boot{position:fixed;inset:0;z-index:9999;background:#03060c;display:grid;place-items:center;transition:opacity .8s var(--ease)}
+#boot.out{opacity:0;pointer-events:none}
+.logo{width:110px;height:110px;position:relative}
+.logo svg{width:100%;height:100%;filter:drop-shadow(0 0 18px var(--accent))}
+.logo .ring{stroke-dasharray:300;stroke-dashoffset:300;animation:draw 1.6s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.boot-name{margin-top:18px;text-align:center;letter-spacing:.4em;font-weight:700;font-size:20px;color:#e6edf7;opacity:0;animation:fadeUp .8s .8s forwards}
+.boot-bar{margin:22px auto 0;width:220px;height:3px;background:#122;border-radius:3px;overflow:hidden}
+.boot-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));animation:load 2.1s .4s var(--ease) forwards}
+@keyframes load{to{width:100%}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== Top bar ===== */
+#top{position:fixed;top:0;left:0;right:0;height:38px;z-index:500;display:flex;align-items:center;gap:14px;padding:0 14px;
+  background:var(--panel);backdrop-filter:blur(18px) saturate(1.4);border-bottom:1px solid var(--line)}
+#top .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.08em}
+#top .brand svg{width:20px;height:20px}
+#top .spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:.82em;color:var(--muted);transition:.2s}
+.pill:hover{border-color:var(--accent);color:var(--text)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--good);box-shadow:0 0 8px var(--good)}
+.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+#clock{font-variant-numeric:tabular-nums;font-weight:600}
+
+/* ===== Desktop layouts ===== */
+#dock{position:fixed;z-index:400;display:flex;gap:6px;padding:8px;background:var(--panel);backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:var(--glow);transition:all .5s var(--ease)}
+body[data-layout="mac"] #dock{bottom:10px;left:50%;transform:translateX(-50%);border-radius:18px}
+body[data-layout="win"] #dock{bottom:0;left:0;right:0;border-radius:0;justify-content:center;border-left:0;border-right:0;border-bottom:0}
+body[data-layout="vantix"] #dock{left:10px;top:50%;transform:translateY(-50%);flex-direction:column;border-radius:18px}
+.dk{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:22px;position:relative;transition:transform .25s var(--ease),background .2s}
+.dk:hover{background:rgba(34,211,238,.12);transform:translateY(-4px) scale(1.08)}
+body[data-layout="vantix"] .dk:hover{transform:translateX(4px) scale(1.08)}
+.dk.run::after{content:"";position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.dk .tip{position:absolute;bottom:56px;white-space:nowrap;background:var(--panel-solid);border:1px solid var(--line);padding:3px 8px;border-radius:6px;font-size:12px;opacity:0;pointer-events:none;transition:.2s}
+body[data-layout="vantix"] .dk .tip{bottom:auto;left:56px}
+.dk:hover .tip{opacity:1}
+.sep{width:1px;background:var(--line);margin:4px 2px}
+body[data-layout="vantix"] .sep{width:auto;height:1px}
+
+/* ===== Desktop widgets ===== */
+#desk{position:fixed;inset:38px 0 0 0;z-index:1;padding:28px 28px 90px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;align-content:start;pointer-events:none}
+body[data-layout="win"] #desk,body[data-layout="mac"] #desk{padding-left:28px}
+.widget{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;backdrop-filter:blur(14px);animation:fadeUp .6s var(--ease) both}
+.widget h4{font-size:.75em;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.big{font-size:2.2em;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ===== Launcher ===== */
+#launcher{position:fixed;inset:0;z-index:800;background:rgba(3,6,12,.55);backdrop-filter:blur(10px);display:none;align-items:flex-start;justify-content:center;padding-top:9vh}
+#launcher.show{display:flex;animation:fade .25s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.lpanel{width:min(920px,92vw);max-height:78vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:var(--glow);animation:pop .35s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+.lpanel input{width:100%;font-size:1.15em;padding:12px 14px;margin-bottom:14px}
+.cat{font-size:.72em;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:14px 4px 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.app-tile{padding:14px 10px;border-radius:12px;border:1px solid transparent;text-align:center;transition:.2s var(--ease);position:relative}
+.app-tile:hover{border-color:var(--line);background:rgba(34,211,238,.07);transform:translateY(-2px)}
+.app-tile .ic{font-size:28px;display:block;margin-bottom:6px}
+.app-tile .nm{font-size:.85em}
+.lock{position:absolute;top:6px;right:8px;font-size:11px}
+
+/* ===== Windows ===== */
+.win{position:fixed;z-index:100;min-width:380px;min-height:260px;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(22px) saturate(1.3);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--glow);overflow:hidden;
+  animation:winIn .38s var(--ease);transition:left .35s var(--ease),top .35s var(--ease),width .35s var(--ease),height .35s var(--ease),opacity .25s,transform .25s;resize:both}
+.win.dragging{transition:none}
+.win.closing{opacity:0;transform:scale(.94)}
+.win.min{opacity:0;transform:translateY(60px) scale(.6);pointer-events:none}
+.win.focus{box-shadow:0 0 0 1px var(--accent),0 20px 60px rgba(0,0,0,.6)}
+@keyframes winIn{from{opacity:0;transform:scale(.92) translateY(14px)}to{opacity:1;transform:none}}
+.wbar{height:40px;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);cursor:grab;flex-shrink:0}
+.wbar .t{flex:1;font-weight:600;display:flex;align-items:center;gap:8px}
+.wbtn{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--muted);transition:.15s}
+.wbtn:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.wbtn.x:hover{background:var(--bad);color:#fff}
+.wbody{flex:1;overflow:auto;padding:18px}
+
+/* ===== Dashboard components ===== */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;position:relative;overflow:hidden;animation:fadeUp .5s var(--ease) both}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.kpi.g::before{background:var(--good)}.kpi.w::before{background:var(--warn)}.kpi.b::before{background:var(--bad)}.kpi.p::before{background:var(--accent2)}
+.kpi .l{font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font-size:1.6em;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:.8em;color:var(--muted);margin-top:2px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;animation:fadeUp .5s var(--ease) both}
+.card h3{font-size:.95em;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1}
+.btn{padding:7px 14px;border-radius:9px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.35);color:var(--accent);font-weight:600;transition:.2s}
+.btn:hover{background:var(--accent);color:#04121a}
+.btn.ghost{background:none;border-color:var(--line);color:var(--text)}
+.btn.danger{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.4);color:var(--bad)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.tag{font-size:.7em;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.demo{border-color:rgba(251,191,36,.5);color:var(--warn)}
+.tag.net{border-color:rgba(248,113,113,.5);color:var(--bad)}
+.tag.local{border-color:rgba(52,211,153,.5);color:var(--good)}
+.tag.prem{border-color:rgba(167,139,250,.6);color:var(--accent2)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{padding:7px 14px;transition:.2s}
+.seg button.on{background:var(--accent);color:#04121a;font-weight:700}
+.switch{width:40px;height:22px;border-radius:99px;background:var(--line);position:relative;transition:.25s;flex-shrink:0}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.25s var(--ease)}
+.switch.on{background:var(--accent)}.switch.on::after{left:21px}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:8px;transition:width .8s var(--ease)}
+.spark{width:100%;height:60px}
+.mono{font-family:var(--mono);font-size:.88em}
+.muted{color:var(--muted)}
+.note{font-size:.82em;color:var(--muted);padding:10px 12px;border-left:3px solid var(--warn);background:rgba(251,191,36,.06);border-radius:6px;margin-bottom:12px}
+.chat{display:flex;flex-direction:column;gap:10px;min-height:200px}
+.msg{max-width:82%;padding:10px 13px;border-radius:12px;line-height:1.45;animation:fadeUp .3s var(--ease);white-space:pre-wrap;user-select:text}
+.msg.u{align-self:flex-end;background:rgba(34,211,238,.14);border:1px solid rgba(34,211,238,.3)}
+.msg.a{align-self:flex-start;background:var(--bg2);border:1px solid var(--line)}
+.plan{border:1px solid var(--accent2);border-radius:10px;padding:10px;margin-top:8px}
+.ok{color:var(--good)}.er{color:var(--bad)}.wa{color:var(--warn)}
+
+/* ===== Toasts ===== */
+#toasts{position:fixed;right:16px;top:50px;z-index:900;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--panel-solid);border:1px solid var(--line);border-left:3px solid var(--accent);padding:10px 14px;border-radius:10px;min-width:260px;box-shadow:var(--glow);animation:slideIn .4s var(--ease)}
+@keyframes slideIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body data-layout="vantix">
+
+<div id="boot">
+  <div>
+    <div class="logo"><svg viewBox="0 0 100 100"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+      <circle class="ring" cx="50" cy="50" r="46" fill="none" stroke="url(#lg)" stroke-width="3"/>
+      <path d="M28 32 L50 72 L72 32" fill="none" stroke="url(#lg)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="boot-name" id="bootName">VANTIX OS</div>
+    <div class="boot-bar"><i></i></div>
+  </div>
+</div>
+
+<div id="wall"><canvas id="fx"></canvas></div>
+
+<header id="top">
+  <div class="brand"><svg viewBox="0 0 100 100"><path d="M24 28 L50 76 L76 28" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="brandTop">VANTIX</span></div>
+  <button class="pill" onclick="toggleLauncher()">⌕ Apps <span class="mono">Super</span></button>
+  <div class="spacer"></div>
+  <button class="pill" onclick="openApp('privacy')" title="Mic / camera"><span class="dot" id="micDot"></span>Mic/Cam</button>
+  <button class="pill" onclick="openApp('privacy')" title="Cloud AI"><span class="dot on" id="cloudDot"></span><span id="cloudLbl">Cloud AI off</span></button>
+  <button class="pill" onclick="openApp('vpn')"><span class="dot" id="vpnDot"></span><span id="vpnLbl">VPN off</span></button>
+  <button class="pill" onclick="openApp('security')"><span class="dot on" id="secDot"></span><span id="secLbl">Balanced</span></button>
+  <span id="clock"></span>
+</header>
+
+<section id="desk"></section>
+<nav id="dock"></nav>
+<div id="launcher" onclick="if(event.target===this)toggleLauncher(false)"><div class="lpanel"><input id="lsearch" placeholder="Search apps, or ask the assistant…  (Enter)" autocomplete="off"><div id="lgrid"></div></div></div>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+/* ================= CONFIG ================= */
+const BRAND = "Vantix OS";            // working name; change here
+const VERSION = "1.0";
+const OLLAMA = "http://localhost:11434"; // LOCAL ONLY
+const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ================= STATE (persisted locally only) ================= */
+const DEF = {theme:"dark",layout:"vantix",scale:1,security:"Balanced",secHistory:[],vpn:false,killSwitch:true,
+  cloudAI:false,premium:false,model:"auto",aiMemory:[],egress:[],reminders:[],installed:{},wake:false,netFeatures:false};
+let S = Object.assign({},DEF, JSON.parse(localStorage.getItem("vantix.state")||"{}"));
+const save=()=>localStorage.setItem("vantix.state",JSON.stringify(S));
+let cloudKey = null; // BYO key: memory only, never persisted
+
+function toast(t,c){const d=document.createElement("div");d.className="toast";if(c)d.style.borderLeftColor=`var(--${c})`;d.innerHTML=t;$("#toasts").append(d);setTimeout(()=>{d.style.transition=".4s";d.style.opacity=0;d.style.transform="translateX(30px)";setTimeout(()=>d.remove(),400)},3600)}
+function logEgress(dest,what,allowed){S.egress.unshift({t:new Date().toLocaleTimeString(),dest,what,allowed});S.egress=S.egress.slice(0,50);save()}
+
+/* ================= APP REGISTRY =================
+   cat: Core | AI | Protect | System | Premium | Roadmap
+   status: live (works here) | demo (simulated data; real backend in Linux layer) | planned        */
+const APPS = [
+ {id:"assistant",n:"Assistant",i:"✦",cat:"AI",st:"live",d:"Local AI assistant with Do-it-for-me plans, confirm and undo"},
+ {id:"control",n:"Control Center",i:"⚙",cat:"Core",st:"live",d:"Theme, layout, scale, AI setup, cloud AI"},
+ {id:"welcome",n:"Welcome",i:"👋",cat:"Core",st:"live",d:"First-boot wizard"},
+ {id:"doctor",n:"System Doctor",i:"🩺",cat:"Protect",st:"demo",d:"Checks network, sound, disk, updates, printing; fix all"},
+ {id:"security",n:"Security Center",i:"🛡",cat:"Protect",st:"demo",d:"Relaxed / Balanced / Strict / Lockdown with undo"},
+ {id:"privacy",n:"AI Privacy Center",i:"👁",cat:"Protect",st:"live",d:"AI memory, mic/camera, egress log, cloud switch"},
+ {id:"vpn",n:"VPN",i:"🔒",cat:"Protect",st:"demo",d:"WireGuard client, kill switch, leak test"},
+ {id:"remote",n:"Safe Remote Help",i:"🤝",cat:"Protect",st:"demo",d:"One-time code, you approve, auto-off in 60 min"},
+ {id:"rescue",n:"Drive Rescue",i:"🛟",cat:"Protect",st:"demo",d:"Copy files off a failing drive"},
+ {id:"files",n:"Ask Your Files",i:"🗂",cat:"AI",st:"live",d:"Find files by description; answers cite sources"},
+ {id:"writer",n:"Writer",i:"✍",cat:"AI",st:"live",d:"Drafts text that cites your files"},
+ {id:"code",n:"Code Helper",i:"⌨",cat:"AI",st:"live",d:"Coding agent with diff review and undo"},
+ {id:"voice",n:"Voice & Read Aloud",i:"🎙",cat:"AI",st:"live",d:"Read aloud, dictation, voice question, wake word"},
+ {id:"text",n:"Text Helper",i:"🔤",cat:"AI",st:"live",d:"Explain / summarize / translate / fix selected text"},
+ {id:"screen",n:"Look at My Screen",i:"🖥",cat:"AI",st:"demo",d:"Describe what is on screen (local vision model)"},
+ {id:"engines",n:"AI Engines & Setup",i:"⚡",cat:"System",st:"live",d:"GPU check, model picked for your hardware"},
+ {id:"bridge",n:"App Bridge",i:"🪟",cat:"System",st:"demo",d:"Windows apps in their own windows (your license)"},
+ {id:"software",n:"Software Center",i:"📦",cat:"System",st:"demo",d:"Install by asking; add/remove to free space"},
+ {id:"updates",n:"Updates",i:"⟳",cat:"System",st:"demo",d:"Signed update channel"},
+ {id:"clock",n:"Clock & Reminders",i:"⏰",cat:"Core",st:"live",d:"Timers, alarms, reminders (voice-ready)"},
+ {id:"monitor",n:"System Monitor",i:"📈",cat:"System",st:"demo",d:"CPU, RAM, disk, network"},
+ /* Premium */
+ {id:"studio",n:"Studio Hub",i:"◆",cat:"Premium",st:"live",d:"Unified premium control center"},
+ {id:"mail",n:"Mail Assistant",i:"✉",cat:"Premium",st:"demo",d:"Summarize, draft, review-or-auto-send per account"},
+ {id:"vconv",n:"Voice Conversation Studio",i:"🗣",cat:"Premium",st:"demo",d:"Multi-speaker dialogue, export audio + captions"},
+ {id:"image",n:"Image Creator",i:"🎨",cat:"Premium",st:"demo",d:"Local text-to-image"},
+ {id:"i2v",n:"Image → Video",i:"🎞",cat:"Premium",st:"demo",d:"Animate images, effects, overlays"},
+ {id:"music",n:"Music Studio",i:"🎵",cat:"Premium",st:"demo",d:"Local AI songs with vocals and lyrics"},
+ {id:"persona",n:"Persona Studio",i:"🎭",cat:"Premium",st:"demo",d:"AI characters, narration, talking-head video"},
+ {id:"performer",n:"Performer Studio",i:"🎤",cat:"Premium",st:"demo",d:"AI performers and album covers"},
+ {id:"idcard",n:"ID Card Maker",i:"🪪",cat:"Premium",st:"demo",d:"Design and print PVC ID cards"},
+ {id:"vm",n:"VM Manager",i:"🧊",cat:"Premium",st:"demo",d:"Create, snapshot, revert VMs (KVM/VirtIO/SPICE)"},
+ {id:"recorder",n:"Audio Recorder",i:"⏺",cat:"Premium",st:"live",d:"Record mic audio; history and export"},
+ {id:"models",n:"Model Manager",i:"🧠",cat:"Premium",st:"live",d:"Manage local Ollama models"},
+ /* Roadmap (beyond competitor's shipped set) */
+ {id:"term",n:"Terminal Assistant",i:"❯",cat:"Roadmap",st:"live",d:"Plain English → command, explain, learn mode"},
+ {id:"optimizer",n:"Optimizer & Modes",i:"🚀",cat:"Roadmap",st:"planned",d:"Gaming / Creator / Developer modes, tuning"},
+ {id:"drivers",n:"Driver Manager",i:"🔧",cat:"Roadmap",st:"planned",d:"GPU drivers, detection, repair"},
+ {id:"automate",n:"Automation Engine",i:"🔁",cat:"Roadmap",st:"planned",d:"When X happens, do Y"},
+ {id:"iso",n:"ISO Builder",i:"💿",cat:"Roadmap",st:"planned",d:"Build your own ISO from selected packages"},
+];
+const DOCK=["assistant","control","doctor","security","privacy","files","code","software","studio"];
+const A=id=>APPS.find(a=>a.id===id);
+const stTag=a=>a.st==="live"?'<span class="tag local">works here</span>':a.st==="demo"?'<span class="tag demo">demo data</span>':'<span class="tag">planned</span>';
+
+/* ================= WINDOW MANAGER ================= */
+let zTop=100, wins={};
+function openApp(id){
+  const a=A(id); if(!a) return;
+  toggleLauncher(false);
+  if(a.cat==="Premium" && !S.premium && id!=="studio"){ toast(`${a.i} <b>${a.n}</b> is Premium. Opening Studio Hub to unlock.`,"accent2"); id="studio"; }
+  if(wins[id]){ const w=wins[id]; w.classList.remove("min"); focusWin(w); return; }
+  const app=A(id), w=document.createElement("div"); w.className="win";
+  const n=Object.keys(wins).length, W=Math.min(860,innerWidth-140), H=Math.min(600,innerHeight-140);
+  w.style.cssText=`left:${Math.max(90,(innerWidth-W)/2+n*26-60)}px;top:${Math.max(50,(innerHeight-H)/2+n*22-30)}px;width:${W}px;height:${H}px`;
+  w.innerHTML=`<div class="wbar"><div class="t"><span>${app.i}</span>${esc(app.n)} ${stTag(app)}</div>
+   <button class="wbtn" data-a="min" title="Minimize">—</button><button class="wbtn" data-a="max" title="Maximize">▢</button><button class="wbtn x" data-a="close" title="Close">✕</button></div><div class="wbody"></div>`;
+  document.body.append(w); wins[id]=w; focusWin(w);
+  w.addEventListener("mousedown",()=>focusWin(w));
+  w.querySelector('[data-a="close"]').onclick=()=>closeApp(id);
+  w.querySelector('[data-a="min"]').onclick=()=>w.classList.add("min");
+  w.querySelector('[data-a="max"]').onclick=()=>toggleMax(w);
+  w.querySelector(".wbar").ondblclick=()=>toggleMax(w);
+  drag(w);
+  (RENDER[id]||RENDER._generic)(w.querySelector(".wbody"),app);
+  renderDock();
+}
+function closeApp(id){const w=wins[id];if(!w)return;w.classList.add("closing");if(w._cleanup)w._cleanup();setTimeout(()=>w.remove(),250);delete wins[id];renderDock()}
+function focusWin(w){$$(".win").forEach(x=>x.classList.remove("focus"));w.classList.add("focus");w.style.zIndex=++zTop}
+function toggleMax(w){if(w._prev){Object.assign(w.style,w._prev);w._prev=null}else{w._prev={left:w.style.left,top:w.style.top,width:w.style.width,height:w.style.height};Object.assign(w.style,{left:"6px",top:"44px",width:(innerWidth-12)+"px",height:(innerHeight-(S.layout==="win"?120:110))+"px"})}}
+function drag(w){const bar=w.querySelector(".wbar");let sx,sy,ox,oy;
+  bar.addEventListener("mousedown",e=>{if(e.target.closest(".wbtn"))return;w.classList.add("dragging");sx=e.clientX;sy=e.clientY;ox=w.offsetLeft;oy=w.offsetTop;
+    const mv=e=>{w.style.left=ox+e.clientX-sx+"px";w.style.top=Math.max(38,oy+e.clientY-sy)+"px"};
+    const up=()=>{w.classList.remove("dragging");removeEventListener("mousemove",mv);removeEventListener("mouseup",up)};
+    addEventListener("mousemove",mv);addEventListener("mouseup",up)})}
+function rerender(id){const w=wins[id];if(w){const b=w.querySelector(".wbody");b.innerHTML="";(RENDER[id]||RENDER._generic)(b,A(id))}}
+
+/* ================= DOCK / LAUNCHER / DESKTOP ================= */
+function renderDock(){$("#dock").innerHTML=DOCK.map((id,i)=>{const a=A(id);return (i===DOCK.length-1?'<div class="sep"></div>':'')+`<button class="dk ${wins[id]?'run':''}" onclick="openApp('${id}')">${a.i}<span class="tip">${a.n}</span></button>`}).join("")+'<div class="sep"></div><button class="dk" onclick="toggleLauncher()">⊞<span class="tip">All apps</span></button>'}
+function toggleLauncher(force){const L=$("#launcher");const show=force===undefined?!L.classList.contains("show"):force;L.classList.toggle("show",show);if(show){$("#lsearch").value="";renderLGrid("");setTimeout(()=>$("#lsearch").focus(),50)}}
+function renderLGrid(q){q=q.toLowerCase();const cats=["Core","AI","Protect","System","Premium","Roadmap"];
+  $("#lgrid").innerHTML=cats.map(c=>{const list=APPS.filter(a=>a.cat===c&&(!q||(a.n+a.d).toLowerCase().includes(q)));if(!list.length)return"";
+   return `<div class="cat">${c}${c==="Premium"&&!S.premium?' · locked':''}</div><div class="grid">`+list.map(a=>`<button class="app-tile" onclick="openApp('${a.id}')" title="${esc(a.d)}"><span class="ic">${a.i}</span><span class="nm">${a.n}</span>${a.cat==="Premium"&&!S.premium&&a.id!=="studio"?'<span class="lock">🔒</span>':''}</button>`).join("")+"</div>"}).join("")||`<p class="muted">No app matches. Press Enter to ask the assistant.</p>`}
+$("#lsearch").addEventListener("input",e=>renderLGrid(e.target.value));
+$("#lsearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const q=e.target.value.trim();const hit=APPS.find(a=>a.n.toLowerCase().includes(q.toLowerCase()));if(hit&&q)openApp(hit.id);else if(q){openApp("assistant");setTimeout(()=>askAssistant(q),400)}}});
+
+function renderDesk(){const up=Math.floor(performance.now()/60000);
+  $("#desk").innerHTML=`
+  <div class="widget"><h4>Good ${new Date().getHours()<12?"morning":new Date().getHours()<18?"afternoon":"evening"}</h4><div class="big" id="wClock" style="font-size:1.8em;white-space:nowrap"></div><div class="muted" id="wDate"></div></div>
+  <div class="widget" style="animation-delay:.08s"><h4>System</h4>
+    <div class="row"><span class="grow">CPU</span><span class="mono" id="wCpu">–</span></div>
+    <div class="row"><span class="grow">Memory</span><span class="mono">${navigator.deviceMemory?("≥"+navigator.deviceMemory+" GB"):"n/a in browser"}</span></div>
+    <div class="row"><span class="grow">Threads</span><span class="mono">${navigator.hardwareConcurrency||"?"}</span></div></div>
+  <div class="widget" style="animation-delay:.16s"><h4>Protection</h4>
+    <div class="row"><span class="grow">Security level</span><b>${S.security}</b></div>
+    <div class="row"><span class="grow">Cloud AI</span><b class="${S.cloudAI?'wa':'ok'}">${S.cloudAI?"ON":"Off"}</b></div>
+    <div class="row"><span class="grow">VPN</span><b class="${S.vpn?'ok':'muted'}">${S.vpn?"Connected":"Off"}</b></div></div>
+  <div class="widget" style="animation-delay:.24s"><h4>Quick ask</h4><input id="qa" style="width:100%" placeholder="Ask ${BRAND}… (Enter)"></div>`;
+  $("#qa").onkeydown=e=>{if(e.key==="Enter"&&e.target.value.trim()){const q=e.target.value;e.target.value="";openApp("assistant");setTimeout(()=>askAssistant(q),400)}};
+}
+function tick(){const d=new Date();$("#clock").textContent=d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  const wc=$("#wClock");if(wc){wc.textContent=d.toLocaleTimeString();$("#wDate").textContent=d.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})}
+  const c=$("#wCpu");if(c)c.textContent=(8+Math.random()*14).toFixed(0)+"% (sim)";
+  S.reminders.forEach(r=>{if(!r.done&&Date.now()>=r.at){r.done=true;save();toast(`⏰ <b>Reminder:</b> ${esc(r.text)}`,"warn");if(S.speak)speak("Reminder. "+r.text)}});}
+
+function applyPrefs(){document.body.classList.toggle("light",S.theme==="light");document.body.dataset.layout=S.layout;document.documentElement.style.setProperty("--scale",S.scale);
+  $("#secLbl").textContent=S.security;$("#secDot").className="dot "+({Relaxed:"warn",Balanced:"on",Strict:"on",Lockdown:"bad"}[S.security]);
+  $("#vpnLbl").textContent=S.vpn?"VPN on":"VPN off";$("#vpnDot").className="dot "+(S.vpn?"on":"");
+  $("#cloudLbl").textContent=S.cloudAI?"Cloud AI ON":"Cloud AI off";$("#cloudDot").className="dot "+(S.cloudAI?"warn":"on");
+  $("#brandTop").textContent=BRAND.split(" ")[0].toUpperCase();$("#bootName").textContent=BRAND.toUpperCase();document.title=`${BRAND} — Desktop Shell v${VERSION}`;renderDesk()}
+
+/* ================= HELPERS ================= */
+const kpi=(l,v,s,c="")=>`<div class="kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:""}</div>`;
+const sw=(on,fn)=>`<button class="switch ${on?'on':''}" onclick="${fn}"></button>`;
+function spark(vals,color="var(--accent)"){const max=Math.max(...vals),min=Math.min(...vals),w=300,h=60;const pts=vals.map((v,i)=>`${i/(vals.length-1)*w},${h-((v-min)/(max-min||1))*(h-8)-4}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/><polygon points="0,${h} ${pts} ${w},${h}" fill="${color}" opacity=".08"/></svg>`}
+const rnd=(n,a,b)=>Array.from({length:n},()=>a+Math.random()*(b-a));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ================= LOCAL AI (Ollama) ================= */
+async function ollamaTags(){const r=await fetch(OLLAMA+"/api/tags");if(!r.ok)throw Error(r.status);return (await r.json()).models||[]}
+async function ollamaChat(prompt,sys){
+  let model=S.model;if(model==="auto"){const m=await ollamaTags();if(!m.length)throw Error("no models");model=m[0].name}
+  const r=await fetch(OLLAMA+"/api/chat",{method:"POST",body:JSON.stringify({model,stream:false,messages:[{role:"system",content:sys||`You are the built-in assistant of ${BRAND}, a Linux desktop. Be brief and precise. Never claim to have run a command.`},{role:"user",content:prompt}]})});
+  if(!r.ok)throw Error("HTTP "+r.status);return {text:(await r.json()).message.content,model}}
+
+/* ================= RENDERERS ================= */
+const RENDER={};
+RENDER._generic=(b,a)=>{b.innerHTML=`<div class="kpis">${kpi("Status",a.st==="planned"?"Planned":"Preview",a.d,"p")}</div>
+ <div class="card"><h3>${a.i} ${a.n}</h3><p class="muted">${a.d}.</p><p class="muted" style="margin-top:8px">This module is on the roadmap. Its back end is described in the Linux layer plan.</p></div>`};
+
+/* ----- Assistant ----- */
+let undoStack=[];
+RENDER.assistant=b=>{b.innerHTML=`<div class="kpis">${kpi("Engine",'<span id="asEng">checking…</span>',"Local Ollama on this machine","g")}${kpi("Cloud AI",S.cloudAI?"ON":"Off","Off by default",S.cloudAI?"w":"g")}${kpi("Undo stack",'<span id="asUndo">'+undoStack.length+'</span>',"Every action is reversible","p")}</div>
+ <div class="chat" id="chat"><div class="msg a">Hi. I run locally. Try: <i>"free up disk space"</i>, <i>"set security to strict"</i>, <i>"remind me in 5 minutes to stretch"</i>, <i>"open vpn"</i>, or any question.</div></div>
+ <div style="display:flex;gap:8px;margin-top:12px;position:sticky;bottom:0"><input id="asIn" style="flex:1" placeholder="Ask or tell me to do something…"><button class="btn" id="asGo">Send</button><button class="btn ghost" onclick="doUndo()" title="Undo last action">↶ Undo</button></div>`;
+ const go=()=>{const v=$("#asIn",b).value.trim();if(v){$("#asIn",b).value="";askAssistant(v)}};$("#asGo",b).onclick=go;$("#asIn",b).onkeydown=e=>e.key==="Enter"&&go();
+ ollamaTags().then(m=>$("#asEng").textContent=m.length?(S.model==="auto"?m[0].name:S.model):"No models").catch(()=>$("#asEng").textContent="Offline rules");
+};
+function addMsg(t,who,html){const c=$("#chat");if(!c)return;const d=document.createElement("div");d.className="msg "+who;if(html)d.innerHTML=t;else d.textContent=t;c.append(d);c.parentElement.scrollTop=1e9;return d}
+const INTENTS=[
+ {re:/remind me in (\d+)\s*(min|minute|minutes|hour|hours|sec|seconds?)\s*(?:to\s+)?(.*)/i,plan:m=>({title:`Set reminder: "${m[3]||"reminder"}"`,steps:[`Create reminder in ${m[1]} ${m[2]}`],run(){const mult=/h/i.test(m[2])?3600e3:/s/i.test(m[2])?1e3:60e3;const r={id:Date.now(),text:m[3]||"Reminder",at:Date.now()+m[1]*mult};S.reminders.push(r);save();return()=>{S.reminders=S.reminders.filter(x=>x.id!==r.id);save()}}})},
+ {re:/(?:set )?security (?:to |level )?(relaxed|balanced|strict|lockdown)/i,plan:m=>({title:`Change security level to ${cap(m[1])}`,steps:["Snapshot current firewall/AppArmor profile","Apply "+cap(m[1])+" profile"],run(){const prev=S.security;setSecurity(cap(m[1]));return()=>setSecurity(prev)}})},
+ {re:/(dark|light) (mode|theme)/i,plan:m=>({title:`Switch to ${m[1]} theme`,steps:["Change theme"],run(){const p=S.theme;S.theme=m[1].toLowerCase();save();applyPrefs();return()=>{S.theme=p;save();applyPrefs()}}})},
+ {re:/(windows|mac|macos|vantix) layout/i,plan:m=>({title:`Switch desktop layout`,steps:["Rearrange panel and dock"],run(){const p=S.layout;S.layout={windows:"win",mac:"mac",macos:"mac",vantix:"vantix"}[m[1].toLowerCase()];save();applyPrefs();return()=>{S.layout=p;save();applyPrefs()}}})},
+ {re:/free (up )?(disk )?space|clean ?up/i,plan:()=>({title:"Free disk space",steps:["apt-get clean (≈1.2 GB, sim)","Remove old kernels except current + 1 (≈640 MB, sim)","Vacuum journal to 200 MB (≈310 MB, sim)","Clear thumbnail cache (≈90 MB, sim)"],run(){toast("Freed ≈ 2.24 GB (simulated: 1.2 + 0.64 + 0.31 + 0.09)","good");return()=>toast("Undo: cache/journal cleanups are not restorable in a real system; kernels can be reinstalled.","warn")}})},
+ {re:/(?:open|launch|start) (.+)/i,plan:m=>{const a=APPS.find(x=>x.n.toLowerCase().includes(m[1].toLowerCase().trim())||x.id===m[1].toLowerCase().trim());return a?{title:`Open ${a.n}`,steps:["Launch "+a.n],direct:true,run(){openApp(a.id);return()=>closeApp(a.id)}}:null}},
+ {re:/install (.+)/i,plan:m=>({title:`Install ${m[1]}`,steps:[`Resolve "${m[1]}" to a package (apt/flatpak)`,"Show size and source","Install with pkexec"],run(){S.installed[m[1]]=true;save();toast(`📦 ${esc(m[1])} installed (simulated)`,"good");return()=>{delete S.installed[m[1]];save()}}})},
+];
+const cap=s=>s[0].toUpperCase()+s.slice(1).toLowerCase();
+async function askAssistant(q){
+ if(!$("#chat"))openApp("assistant");addMsg(q,"u");
+ for(const it of INTENTS){const m=q.match(it.re);if(!m)continue;const p=it.plan(m);if(!p)continue;
+   if(p.direct){const u=p.run();undoStack.push(u);addMsg("Done: "+p.title,"a");updUndo();return}
+   const d=addMsg(`<b>Plan:</b> ${esc(p.title)}<div class="plan">${p.steps.map((s,i)=>`${i+1}. ${esc(s)}`).join("<br>")}</div><div style="margin-top:8px;display:flex;gap:8px"><button class="btn">Run it</button><button class="btn ghost">Cancel</button></div>`,"a",true);
+   const [ok,no]=$$("button",d);ok.onclick=()=>{const u=p.run();undoStack.push(u);ok.disabled=no.disabled=true;addMsg("✓ Done. You can undo with ↶.","a");updUndo()};no.onclick=()=>{ok.disabled=no.disabled=true;addMsg("Cancelled. Nothing changed.","a")};return}
+ const d=addMsg("…","a");
+ try{const r=await ollamaChat(q);d.textContent=r.text;S.aiMemory.unshift({t:new Date().toLocaleString(),q:q.slice(0,120)});S.aiMemory=S.aiMemory.slice(0,100);save()}
+ catch(e){d.textContent="Local model not reachable ("+e.message+"). Start Ollama and allow this page's origin (OLLAMA_ORIGINS). Built-in commands still work: reminders, security level, theme, layout, open/install apps, free disk space."}
+}
+function updUndo(){const u=$("#asUndo");if(u)u.textContent=undoStack.length}
+function doUndo(){const u=undoStack.pop();if(u){u();addMsg("↶ Last action undone.","a");updUndo()}else addMsg("Nothing to undo.","a")}
+
+/* ----- Control Center ----- */
+RENDER.control=b=>{b.innerHTML=`<div class="cols"><div>
+ <div class="card"><h3>🎨 Appearance</h3>
+  <div class="row"><span class="grow">Theme</span><div class="seg">${["dark","light"].map(t=>`<button class="${S.theme===t?'on':''}" onclick="S.theme='${t}';save();applyPrefs();rerender('control')">${cap(t)}</button>`).join("")}</div></div>
+  <div class="row"><span class="grow">Desktop layout</span><div class="seg">${[["vantix","Vantix"],["win","Windows-style"],["mac","macOS-style"]].map(([k,l])=>`<button class="${S.layout===k?'on':''}" onclick="S.layout='${k}';save();applyPrefs();rerender('control')">${l}</button>`).join("")}</div></div>
+  <div class="row"><span class="grow">App scale <span class="muted mono">${Math.round(S.scale*100)}%</span></span><input type="range" min=".9" max="1.4" step=".05" value="${S.scale}" oninput="S.scale=+this.value;save();applyPrefs()" onchange="rerender('control')"></div>
+  <p class="note" style="margin-top:10px">Theme colors are a placeholder until your ROBOTEdge / MyCryptoTrades theme is supplied. They live in one <span class="mono">:root</span> block.</p></div>
+ </div><div>
+ <div class="card"><h3>🧠 AI</h3>
+  <div class="row"><span class="grow">Model</span><select id="ccModel"><option value="auto">Auto (best for hardware)</option></select></div>
+  <div class="row"><span class="grow">Cloud AI (your own key) <span class="tag net">NETWORK</span></span>${sw(S.cloudAI,"toggleCloud()")}</div>
+  <div class="row"><span class="grow">Speak reminders aloud</span>${sw(S.speak,"S.speak=!S.speak;save();rerender('control')")}</div>
+  <div class="row"><span class="grow">Allow NETWORK features (weather, browser speech)</span>${sw(S.netFeatures,"S.netFeatures=!S.netFeatures;save();rerender('control')")}</div></div>
+ <div class="card"><h3>ℹ About</h3><div class="mono muted">${BRAND} shell v${VERSION}<br>Layer plan: Debian 13 base · Ollama/llama.cpp runtime<br>Telemetry: none</div>
+  <div style="margin-top:10px"><button class="btn danger" onclick="if(confirm('Reset all local settings?')){localStorage.removeItem('vantix.state');location.reload()}">Reset settings</button></div></div>
+ </div></div>`;
+ ollamaTags().then(m=>{const s=$("#ccModel",b);m.forEach(x=>s.add(new Option(x.name,x.name)));s.value=S.model}).catch(()=>{});
+ $("#ccModel",b).onchange=e=>{S.model=e.target.value;save()};
+};
+function toggleCloud(){if(!S.cloudAI){const k=prompt("Cloud AI sends your prompts OFF this machine to the provider you choose.\nPaste your own API key (kept in memory only, never saved):");if(!k)return;cloudKey=k;S.cloudAI=true;logEgress("cloud provider","Cloud AI enabled by user",true);toast("Cloud AI ON. Prompts may leave this machine.","warn")}else{cloudKey=null;S.cloudAI=false;toast("Cloud AI off. Key wiped from memory.","good")}save();applyPrefs();["control","privacy"].forEach(rerender)}
+
+/* ----- Welcome ----- */
+RENDER.welcome=b=>{const steps=[["Choose your look","Pick theme and layout.","control"],["AI setup","We pick a local model for your hardware.","engines"],["Privacy","Review what the AI keeps. Cloud AI is off.","privacy"],["Protection","Choose a security level.","security"],["Get apps","Install what you need by asking.","software"]];
+ b.innerHTML=`<div style="text-align:center;padding:10px 0 18px"><div class="big">Welcome to ${BRAND}</div><p class="muted">Private by default. AI on your machine.</p></div>`+steps.map((s,i)=>`<div class="card" style="animation-delay:${i*.07}s"><div class="row"><span class="big" style="font-size:1.4em;color:var(--accent)">${i+1}</span><div class="grow"><b>${s[0]}</b><div class="muted">${s[1]}</div></div><button class="btn" onclick="openApp('${s[2]}')">Open</button></div></div>`).join("")};
+
+/* ----- Doctor ----- */
+const CHECKS=[["Internet","Gateway + DNS reachable"],["Sound","PipeWire running, default sink set"],["Disk","Root FS free space"],["Updates","Package index fresh"],["Printing","CUPS running"],["Bluetooth","Controller powered"],["Graphics","Driver loaded"],["Time sync","NTP synchronized"]];
+RENDER.doctor=b=>{b.innerHTML=`<p class="note">Results are simulated in this shell. On the OS, each check runs a read-only probe (nmcli, pactl, df, apt, lpstat, bluetoothctl, glxinfo, timedatectl).</p>
+ <div class="kpis" id="dk">${kpi("Checks",CHECKS.length,"")}${kpi("Passed",'<span id="dp">–</span>',"","g")}${kpi("Issues",'<span id="di">–</span>',"","w")}</div>
+ <div class="card" id="dl"></div><button class="btn" id="dr">Run checks</button> <button class="btn ghost" id="df" disabled>Fix everything found</button>`;
+ const run=async()=>{$("#dr",b).disabled=true;const L=$("#dl",b);L.innerHTML="";let bad=[];
+  for(const [n,d] of CHECKS){const r=document.createElement("div");r.className="row";r.innerHTML=`<span class="grow"><b>${n}</b> <span class="muted">${d}</span></span><span class="mono">checking…</span>`;L.append(r);await sleep(260);
+   const fail=Math.random()<.22;if(fail)bad.push([n,r]);r.lastChild.innerHTML=fail?'<span class="wa">⚠ needs attention</span>':'<span class="ok">✓ OK</span>'}
+  $("#dp",b).textContent=CHECKS.length-bad.length;$("#di",b).textContent=bad.length;$("#dr",b).disabled=false;$("#df",b).disabled=!bad.length;
+  $("#df",b).onclick=async()=>{for(const [n,r] of bad){r.lastChild.innerHTML='<span class="muted">fixing…</span>';await sleep(400);r.lastChild.innerHTML='<span class="ok">✓ fixed</span>'}$("#di",b).textContent=0;$("#dp",b).textContent=CHECKS.length;$("#df",b).disabled=true;toast("🩺 All issues fixed (simulated)","good")}};
+ $("#dr",b).onclick=run;run()};
+
+/* ----- Security ----- */
+const SEC={Relaxed:["Firewall: allow LAN","AppArmor: complain","USB: allow all","Auto-updates: notify"],Balanced:["Firewall: deny incoming","AppArmor: enforce","USB: ask for new devices","Auto-updates: security only"],Strict:["Firewall: deny in, log out","AppArmor: enforce + extra profiles","USB: block new storage","Auto-updates: all, automatic"],Lockdown:["Firewall: deny all except VPN","AppArmor: enforce, no new apps","USB: block all","Camera/Mic: hard off"]};
+function setSecurity(l){S.secHistory.unshift(S.security);S.secHistory=S.secHistory.slice(0,10);S.security=l;save();applyPrefs();rerender("security");toast(`🛡 Security level: <b>${l}</b>`)}
+RENDER.security=b=>{b.innerHTML=`<div class="kpis">${kpi("Level",S.security,"Current profile",S.security==="Relaxed"?"w":S.security==="Lockdown"?"b":"g")}${kpi("Open ports","0","Incoming (sim)","g")}${kpi("Last change",S.secHistory[0]?"from "+S.secHistory[0]:"—","One-click undo","p")}</div>
+ <div class="card"><h3>Protection level</h3><div class="seg">${Object.keys(SEC).map(l=>`<button class="${S.security===l?'on':''}" onclick="setSecurity('${l}')">${l}</button>`).join("")}</div>
+ <button class="btn ghost" style="margin-left:10px" ${S.secHistory.length?"":"disabled"} onclick="const p=S.secHistory.shift();S.security=p;save();applyPrefs();rerender('security');toast('↶ Restored '+p)">↶ Undo</button></div>
+ <div class="card"><h3>What ${S.security} does</h3>${SEC[S.security].map(x=>`<div class="row"><span class="ok">●</span><span class="grow">${x}</span></div>`).join("")}</div>
+ <p class="note">On the OS this maps to nftables/ufw rules, AppArmor profiles, USBGuard policy and unattended-upgrades config, each snapshotted before change.</p>`};
+
+/* ----- Privacy ----- */
+let mediaOn=false;
+RENDER.privacy=b=>{b.innerHTML=`<div class="kpis">${kpi("Cloud AI",S.cloudAI?"ON":"Off",S.cloudAI?"Prompts can leave":"Nothing leaves",S.cloudAI?"w":"g")}${kpi("Mic / Camera",mediaOn?"In use":"Idle","Live indicator",mediaOn?"w":"g")}${kpi("AI memory",S.aiMemory.length+" items","Stored on this device","p")}${kpi("Egress events",S.egress.length,"Logged locally")}</div>
+ <div class="cols"><div class="card"><h3>🧠 What the AI keeps</h3><div style="max-height:200px;overflow:auto">${S.aiMemory.map(m=>`<div class="row"><span class="muted mono">${esc(m.t)}</span><span class="grow">${esc(m.q)}</span></div>`).join("")||'<p class="muted">Nothing stored.</p>'}</div>
+  <button class="btn danger" style="margin-top:10px" onclick="S.aiMemory=[];save();rerender('privacy');toast('AI memory deleted','good')">Delete all AI memory</button></div>
+ <div class="card"><h3>🌐 Network egress log</h3><div style="max-height:200px;overflow:auto">${S.egress.map(e=>`<div class="row"><span class="muted mono">${e.t}</span><span class="grow">${esc(e.what)} → ${esc(e.dest)}</span><span class="${e.allowed?'wa':'ok'}">${e.allowed?"sent":"blocked"}</span></div>`).join("")||'<p class="muted">No off-machine traffic.</p>'}</div>
+  <div class="row"><span class="grow">Cloud AI <span class="tag net">NETWORK</span></span>${sw(S.cloudAI,"toggleCloud()")}</div></div></div>
+ <p class="note">This shell makes no off-machine requests unless you turn on Cloud AI or NETWORK features. Ollama calls go to localhost only.</p>`};
+
+/* ----- VPN ----- */
+RENDER.vpn=b=>{b.innerHTML=`<p class="note">Simulated. On the OS this drives WireGuard via NetworkManager; kill switch is an nftables rule dropping non-tunnel traffic. You bring your own provider config. No provider is bundled.</p>
+ <div class="kpis">${kpi("Status",S.vpn?"Connected":"Off","",S.vpn?"g":"")}${kpi("Kill switch",S.killSwitch?"On":"Off","",S.killSwitch?"g":"w")}${kpi("Profile",'<span class="mono">wg0.conf</span>',"Imported")}</div>
+ <div class="card"><div class="row"><span class="grow"><b>Connect</b></span>${sw(S.vpn,"S.vpn=!S.vpn;save();applyPrefs();rerender('vpn')")}</div>
+ <div class="row"><span class="grow">Kill switch</span>${sw(S.killSwitch,"S.killSwitch=!S.killSwitch;save();rerender('vpn')")}</div>
+ <div class="row"><span class="grow">Import WireGuard config</span><input type="file" accept=".conf" onchange="toast('Config read locally: '+this.files[0].name)"></div></div>
+ <div class="card"><h3>Leak test</h3><div id="lk" class="mono muted">Not run.</div><button class="btn" style="margin-top:8px" onclick="leak()">Run leak test</button></div>`};
+async function leak(){const o=$("#lk");o.innerHTML="";for(const t of ["DNS queries via tunnel","IPv6 disabled outside tunnel","WebRTC local IP hidden"]){await sleep(450);o.innerHTML+=(S.vpn?`<span class="ok">✓</span> ${t}`:`<span class="er">✕</span> ${t} (VPN off)`)+"<br>"}}
+
+/* ----- Remote help ----- */
+let rhTimer=null;
+RENDER.remote=b=>{b.innerHTML=`<p class="note">Simulated. On the OS: RustDesk or WayVNC with a one-time code, an approval prompt, view-only by default, and a systemd timer that ends access after 60 minutes.</p>
+ <div class="kpis">${kpi("Session",'<span id="rhS">Off</span>',"")}${kpi("Code",'<span id="rhC" class="mono">——</span>',"Single use")}${kpi("Auto-off",'<span id="rhT">60:00</span>',"Hard limit","w")}</div>
+ <button class="btn" onclick="rhStart()">Create one-time code</button> <button class="btn danger" onclick="rhStop()">End now</button>`;
+ wins.remote._cleanup=rhStop};
+function rhStart(){rhStop();const c=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x%10).join("");$("#rhC").textContent=c.slice(0,3)+"-"+c.slice(3);$("#rhS").textContent="Waiting for your approval";let s=3600;
+ setTimeout(()=>{if($("#rhS")&&confirm("A helper wants to view your screen using code "+c+". Allow (view only)?")){$("#rhS").textContent="Active (view only)";toast("🤝 Remote help active. Auto-off in 60 min.","warn")}else rhStop()},2500);
+ rhTimer=setInterval(()=>{s--;const t=$("#rhT");if(t)t.textContent=String(s/60|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0");if(s<=0)rhStop()},1000)}
+function rhStop(){clearInterval(rhTimer);rhTimer=null;if($("#rhS")){$("#rhS").textContent="Off";$("#rhC").textContent="——";$("#rhT").textContent="60:00"}}
+
+/* ----- Drive rescue ----- */
+RENDER.rescue=b=>{b.innerHTML=`<p class="note">Simulated. On the OS: SMART check via smartctl, then GNU ddrescue to an image, then file copy from the image (never writes to the failing drive).</p>
+ <div class="kpis">${kpi("Source","/dev/sdb","SMART: 48 reallocated sectors (sim)","b")}${kpi("Target","/home/rescue","812 GB free (sim)","g")}${kpi("Recovered",'<span id="rc">0%</span>',"")}</div>
+ <div class="bar"><i id="rcb" style="width:0"></i></div><br><button class="btn" onclick="(async()=>{for(let p=0;p<=100;p+=4){await sleep(120);$('#rc').textContent=p+'%';$('#rcb').style.width=p+'%'}toast('🛟 Copy complete. 3 unreadable blocks skipped (sim).','good')})()">Start rescue</button>`};
+
+/* ----- Files / Writer ----- */
+let docs=[];
+RENDER.files=b=>{b.innerHTML=`<p class="note">Works here on files you pick. Files are read in this page only, never uploaded. On the OS this becomes a local index (embeddings in SQLite) over folders you choose.</p>
+ <div class="row"><input type="file" multiple id="fp" accept=".txt,.md,.csv,.json,.log,.html,.cs,.py,.js"><span class="muted grow">${docs.length} files loaded</span></div>
+ <div style="display:flex;gap:8px;margin:12px 0"><input id="fq" style="flex:1" placeholder="Describe the file or ask a question…"><button class="btn" id="fgo">Search</button></div><div id="fr"></div>`;
+ $("#fp",b).onchange=async e=>{for(const f of e.target.files)docs.push({name:f.name,text:await f.text()});rerender("files")};
+ const go=async()=>{const q=$("#fq",b).value.toLowerCase().split(/\W+/).filter(w=>w.length>2);const R=$("#fr",b);
+  const hits=docs.map(d=>{const t=d.text.toLowerCase();let s=0;q.forEach(w=>{s+=(t.split(w).length-1)+(d.name.toLowerCase().includes(w)?5:0)});return{d,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,5);
+  R.innerHTML=hits.map(h=>{const i=h.d.text.toLowerCase().indexOf(q.find(w=>h.d.text.toLowerCase().includes(w))||"");return`<div class="card"><h3>📄 ${esc(h.d.name)} <span class="tag">score ${h.s}</span></h3><div class="mono muted">…${esc(h.d.text.slice(Math.max(0,i-80),i+160))}…</div></div>`}).join("")||'<p class="muted">No match. Load files first.</p>';
+  if(hits.length){try{const ctx=hits.slice(0,3).map(h=>`[${h.d.name}]\n${h.d.text.slice(0,2500)}`).join("\n\n");const r=await ollamaChat(`Answer using ONLY these files and cite file names in brackets.\n\n${ctx}\n\nQuestion: ${$("#fq",b).value}`);R.insertAdjacentHTML("afterbegin",`<div class="card"><h3>✦ Answer <span class="tag local">${esc(r.model)}</span></h3><div style="white-space:pre-wrap;user-select:text">${esc(r.text)}</div></div>`)}catch{}}};
+ $("#fgo",b).onclick=go;$("#fq",b).onkeydown=e=>e.key==="Enter"&&go()};
+RENDER.writer=b=>{b.innerHTML=`<div class="row"><select id="wt"><option>Email</option><option>Report</option><option>Summary</option><option>Cover letter</option></select><input id="wp" style="flex:1" placeholder="What should I write?"><button class="btn" id="wg">Draft</button></div>
+ <p class="muted" style="margin:6px 0">${docs.length?`Will cite from ${docs.length} file(s) loaded in Ask Your Files.`:"Tip: load files in Ask Your Files to get citations."}</p><textarea id="wo" rows="16" placeholder="Draft appears here. Edit freely."></textarea>`;
+ $("#wg",b).onclick=async()=>{const o=$("#wo",b);o.value="Drafting locally…";try{const ctx=docs.slice(0,3).map(d=>`[${d.name}]\n${d.text.slice(0,2000)}`).join("\n\n");const r=await ollamaChat(`Write a ${$("#wt",b).value}: ${$("#wp",b).value}\n${ctx?"Use and cite [filename] from:\n"+ctx:""}`);o.value=r.text}catch(e){o.value="Local model unavailable ("+e.message+")."}}};
+
+/* ----- Code Helper ----- */
+RENDER.code=b=>{b.innerHTML=`<div class="cols"><div><h3 style="margin-bottom:6px">Your code</h3><textarea id="ci" rows="14" placeholder="Paste code…"></textarea></div><div><h3 style="margin-bottom:6px">Proposed change <span class="tag">review before apply</span></h3><textarea id="co" rows="14" readonly></textarea></div></div>
+ <div class="row"><input id="cq" style="flex:1" placeholder="What should change? e.g. add null checks"><button class="btn" id="cg">Propose</button><button class="btn ghost" id="ca" disabled>Apply</button><button class="btn ghost" id="cu" disabled>↶ Undo</button></div>`;
+ let prev=null;$("#cg",b).onclick=async()=>{$("#co",b).value="Thinking locally…";try{const r=await ollamaChat(`Rewrite this code to: ${$("#cq",b).value}\nReturn only the full code.\n\n${$("#ci",b).value}`,"You are a careful senior engineer. Output only code.");$("#co",b).value=r.text.replace(/^```\w*\n?|```$/g,"");$("#ca",b).disabled=false}catch(e){$("#co",b).value="Local model unavailable ("+e.message+")."}};
+ $("#ca",b).onclick=()=>{prev=$("#ci",b).value;$("#ci",b).value=$("#co",b).value;$("#cu",b).disabled=false;$("#ca",b).disabled=true;toast("Applied. Undo available.")};$("#cu",b).onclick=()=>{$("#ci",b).value=prev;$("#cu",b).disabled=true;toast("Reverted.")}};
+
+/* ----- Voice / Read aloud ----- */
+function speak(t){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=speechSynthesis.getVoices().find(v=>v.localService);if(v)u.voice=v;speechSynthesis.speak(u);return u}
+RENDER.voice=b=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;b.innerHTML=`
+ <div class="card"><h3>🔊 Read Aloud <span class="tag local">local voices preferred</span></h3><textarea id="ra" rows="5" placeholder="Paste text…"></textarea><div id="cap" class="mono" style="margin:8px 0;min-height:1.4em;color:var(--accent)"></div><button class="btn" id="rg">Read</button> <button class="btn ghost" onclick="speechSynthesis.cancel()">Stop</button></div>
+ <div class="card"><h3>🎙 Dictation / Voice question <span class="tag net">NETWORK in browser</span></h3>
+ <p class="note">Browser speech recognition (Chrome) sends audio to the browser vendor. It stays disabled unless NETWORK features are on in Control Center. On the OS this is replaced by local Whisper (whisper.cpp) and openWakeWord for the wake word.</p>
+ <button class="btn" id="dg" ${SR&&S.netFeatures?"":"disabled"}>Start dictation</button><textarea id="dt" rows="4" style="margin-top:8px"></textarea></div>`;
+ $("#rg",b).onclick=()=>{const t=$("#ra",b).value;if(!t)return;const u=speak(t);u.onboundary=e=>{$("#cap",b).textContent=t.slice(e.charIndex,e.charIndex+60)}};
+ $("#dg",b).onclick=()=>{logEgress("browser speech service","dictation audio",true);const r=new SR();r.continuous=true;r.interimResults=false;r.onresult=e=>{$("#dt",b).value+=[...e.results].slice(e.resultIndex).map(x=>x[0].transcript).join(" ")+" "};r.start();mediaOn=true;$("#micDot").className="dot warn";r.onend=()=>{mediaOn=false;$("#micDot").className="dot"}}};
+
+/* ----- Text helper ----- */
+RENDER.text=b=>{b.innerHTML=`<textarea id="tx" rows="7" placeholder="Paste or select text…"></textarea><div class="row">${["Explain","Summarize","Translate to Spanish","Translate to English","Fix grammar"].map(a=>`<button class="btn ghost" data-a="${a}">${a}</button>`).join("")}</div><div class="card" id="to" style="white-space:pre-wrap;user-select:text"><span class="muted">Result appears here.</span></div>`;
+ $$("[data-a]",b).forEach(x=>x.onclick=async()=>{const o=$("#to",b);o.textContent="Working locally…";try{o.textContent=(await ollamaChat(`${x.dataset.a} the following text:\n\n${$("#tx",b).value}`)).text}catch(e){o.textContent="Local model unavailable ("+e.message+")."}})};
+
+/* ----- Screen ----- */
+RENDER.screen=b=>{b.innerHTML=`<p class="note">On the OS: captures the screen via xdg-desktop-portal (you approve each capture), then a local vision model (e.g. LLaVA or Qwen-VL in Ollama) describes it. Nothing is uploaded.</p>
+ <div class="card"><h3>Try it with an image</h3><input type="file" accept="image/*" id="si"><div id="so" style="margin-top:10px" class="muted"></div></div>`;
+ $("#si",b).onchange=async e=>{const f=e.target.files[0];const o=$("#so",b);const data=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(",")[1]);fr.readAsDataURL(f)});o.textContent="Looking (local vision model)…";
+  try{const m=(await ollamaTags()).find(x=>/llava|vision|qwen.*vl|moondream|gemma3/i.test(x.name));if(!m)throw Error("no vision model installed (try: ollama pull llava)");
+   const r=await fetch(OLLAMA+"/api/generate",{method:"POST",body:JSON.stringify({model:m.name,prompt:"Describe what is on this screen in plain language.",images:[data],stream:false})});o.textContent=(await r.json()).response}catch(err){o.textContent=err.message}}};
+
+/* ----- Engines / AI setup ----- */
+RENDER.engines=b=>{let gpu="unknown";try{const gl=document.createElement("canvas").getContext("webgl");const x=gl.getExtension("WEBGL_debug_renderer_info");gpu=gl.getParameter(x.UNMASKED_RENDERER_WEBGL)}catch{}
+ const vendor=/nvidia/i.test(gpu)?"NVIDIA":/amd|radeon/i.test(gpu)?"AMD":/intel/i.test(gpu)?"Intel":"Unknown";const mem=navigator.deviceMemory||0;
+ const rec=vendor==="NVIDIA"?"qwen2.5:14b or llama3.1:8b (CUDA)":vendor==="AMD"?"llama3.1:8b (ROCm/Vulkan)":"llama3.2:3b (CPU)";
+ b.innerHTML=`<div class="kpis">${kpi("GPU vendor",vendor,"From WebGL renderer",vendor==="NVIDIA"||vendor==="AMD"?"g":"w")}${kpi("CPU threads",navigator.hardwareConcurrency||"?","")}${kpi("Memory hint",mem?("≥"+mem+" GB"):"n/a","Browser caps this value")}${kpi("Suggested model",'<span style="font-size:.6em">'+rec+'</span>',"Heuristic","p")}</div>
+ <div class="card"><h3>Renderer string</h3><div class="mono muted">${esc(gpu)}</div></div>
+ <div class="card"><h3>Per-app engine check <span class="tag demo">demo</span></h3>${["Assistant","Image Creator","Music Studio","Voice Studio","Image → Video"].map(a=>`<div class="row"><span class="grow">${a}</span><span class="${vendor==="NVIDIA"||vendor==="AMD"?"ok":"wa"}">${vendor==="NVIDIA"?"CUDA":vendor==="AMD"?"ROCm":"CPU fallback"}</span></div>`).join("")}</div>
+ <p class="note">On the OS this reads lspci, nvidia-smi / rocminfo and /proc/meminfo, so values are exact. In a browser, memory and GPU are approximate.</p>`};
+
+/* ----- App Bridge ----- */
+RENDER.bridge=b=>{b.innerHTML=`<p class="note">Design: a headless Windows VM (KVM/QEMU) with your own Windows license, apps published as individual windows over RDP RemoteApp (FreeRDP), VM suspends when idle. Same approach as the open-source WinApps project. No Windows image or license is bundled.</p>
+ <div class="kpis">${kpi("VM","Suspended","Wakes on launch","p")}${kpi("RAM reserved","4 GB","Configurable")}${kpi("Apps published","3","")}</div>
+ <div class="card"><h3>Published apps</h3>${["Microsoft Excel","NinjaTrader 8","Notepad++"].map(a=>`<div class="row"><span class="grow">🪟 ${a}</span><button class="btn ghost" onclick="toast('Would launch ${a} via RemoteApp (demo)')">Launch</button></div>`).join("")}</div>`};
+
+/* ----- Software ----- */
+const CATALOG=[["Firefox","Browser",95],["LibreOffice","Office",410],["GIMP","Graphics",280],["OBS Studio","Video",190],["VS Code","Development",350],["Steam","Gaming",120],["VLC","Media",60],["Thunderbird","Mail",220],["Docker","Development",380],["Kdenlive","Video",240]];
+RENDER.software=b=>{const inst=Object.keys(S.installed);b.innerHTML=`<div class="kpis">${kpi("Installed",inst.length,"via this shell (sim)","g")}${kpi("Disk used by apps",CATALOG.filter(c=>S.installed[c[0]]).reduce((a,c)=>a+c[2],0)+" MB","Sum of installed sizes")}</div>
+ <div style="display:flex;gap:8px;margin-bottom:12px"><input id="sq" style="flex:1" placeholder='Ask: "something to edit videos"'><button class="btn" id="sg">Find</button></div>
+ <div class="card" id="sl"></div>`;const list=q=>{const k=q.toLowerCase();$("#sl",b).innerHTML=CATALOG.filter(c=>!k||(c[0]+c[1]).toLowerCase().includes(k)||(k.includes("video")&&c[1]==="Video")||(k.includes("code")&&c[1]==="Development")).map(c=>`<div class="row"><span class="grow"><b>${c[0]}</b> <span class="muted">${c[1]} · ${c[2]} MB</span></span>${S.installed[c[0]]?`<button class="btn danger" onclick="delete S.installed['${c[0]}'];save();rerender('software');toast('Removed ${c[0]}, freed ${c[2]} MB')">Remove</button>`:`<button class="btn" onclick="S.installed['${c[0]}']=true;save();rerender('software');toast('Installed ${c[0]} (sim)','good')">Install</button>`}</div>`).join("")};
+ list("");$("#sg",b).onclick=()=>list($("#sq",b).value);$("#sq",b).onkeydown=e=>e.key==="Enter"&&list(e.target.value)};
+
+/* ----- Updates ----- */
+RENDER.updates=b=>{b.innerHTML=`<div class="kpis">${kpi("Channel","Stable","Signed (apt + GPG)","g")}${kpi("Installed","v"+VERSION,"")}${kpi("Available",'<span id="uv">—</span>',"")}</div><div class="bar"><i id="ub" style="width:0"></i></div><br><button class="btn" onclick="(async()=>{$('#uv').textContent='checking…';await sleep(900);$('#uv').textContent='up to date';toast('No updates (demo: no update server configured)')})()">Check now</button>
+ <p class="note" style="margin-top:12px">Demo. On the OS: your own signed apt repo for ${BRAND} packages plus Debian security updates. Checking contacts your repo, which is a NETWORK action and will be logged.</p>`};
+
+/* ----- Clock & reminders ----- */
+let tmr=null;
+RENDER.clock=b=>{b.innerHTML=`<div class="kpis">${kpi("Now",'<span id="cn"></span>',"")}${kpi("Timer",'<span id="ct">00:00</span>',"","p")}${kpi("Reminders",S.reminders.filter(r=>!r.done).length,"Pending","w")}</div>
+ <div class="cols"><div class="card"><h3>⏱ Timer</h3><div class="row"><input id="tm" type="number" value="5" min="1" style="width:80px"> min <button class="btn" id="ts">Start</button><button class="btn ghost" onclick="clearInterval(tmr);$('#ct').textContent='00:00'">Stop</button></div></div>
+ <div class="card"><h3>🔔 New reminder</h3><div class="row"><input id="rt" placeholder="What" style="flex:1"><input id="rw" type="datetime-local"><button class="btn" id="ra2">Add</button></div></div></div>
+ <div class="card"><h3>Upcoming</h3>${S.reminders.filter(r=>!r.done).map(r=>`<div class="row"><span class="grow">${esc(r.text)}</span><span class="mono muted">${new Date(r.at).toLocaleString()}</span><button class="wbtn x" onclick="S.reminders=S.reminders.filter(x=>x.id!==${r.id});save();rerender('clock')">✕</button></div>`).join("")||'<p class="muted">None.</p>'}</div>
+ <p class="note">Weather needs the internet, so it is off unless you enable NETWORK features and set a provider.</p>`;
+ const ci=setInterval(()=>{const n=$("#cn");if(n)n.textContent=new Date().toLocaleTimeString()},1000);wins.clock._cleanup=()=>clearInterval(ci);
+ $("#ts",b).onclick=()=>{clearInterval(tmr);let s=$("#tm",b).value*60;tmr=setInterval(()=>{s--;const t=$("#ct");if(t)t.textContent=String(s/60|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0");if(s<=0){clearInterval(tmr);toast("⏱ Timer done","warn");if(S.speak)speak("Timer done")}},1000)};
+ $("#ra2",b).onclick=()=>{const at=new Date($("#rw",b).value).getTime();if(!at||!$("#rt",b).value)return toast("Enter text and time","warn");S.reminders.push({id:Date.now(),text:$("#rt",b).value,at});save();rerender("clock")}};
+
+/* ----- Monitor ----- */
+RENDER.monitor=b=>{const draw=()=>{b.innerHTML=`<p class="note">Simulated series. On the OS: reads /proc and sysfs.</p><div class="kpis">${kpi("CPU",(10+Math.random()*20).toFixed(0)+"%","")}${kpi("RAM","9.4 / 32 GB","29%","g")}${kpi("Disk","412 / 1000 GB","41%")}${kpi("Net ↓","1.2 MB/s","","p")}</div>
+ <div class="cols"><div class="card"><h3>CPU</h3>${spark(rnd(40,5,40))}</div><div class="card"><h3>Network</h3>${spark(rnd(40,0,10),"var(--accent2)")}</div></div>`};draw();const i=setInterval(draw,2000);wins.monitor._cleanup=()=>clearInterval(i)};
+
+/* ----- Terminal assistant ----- */
+const CMDS=[[/disk|space|storage/,"df -h","Show disk usage per filesystem, human-readable"],[/memory|ram/,"free -h","Show memory usage"],[/process|cpu|slow/,"top -o %CPU","List processes by CPU use"],[/ip|network|address/,"ip -br addr","Show network interfaces and IPs"],[/update|upgrade/,"sudo apt update && sudo apt upgrade","Refresh package lists, then upgrade (asks before changing)"],[/port|listen/,"ss -tulpn","List listening ports and owning processes"],[/log|error/,"journalctl -p err -b","Errors since last boot"],[/gpu|nvidia/,"nvidia-smi","NVIDIA GPU status"],[/find|large file/,"du -ah ~ | sort -rh | head -20","20 largest files/folders in home"]];
+RENDER.term=b=>{b.innerHTML=`<p class="note">Suggestions only. This shell never executes commands. On the OS, commands run in a real terminal after you confirm, with a dry-run preview where possible.</p>
+ <div style="display:flex;gap:8px"><input id="tq" style="flex:1" placeholder="Plain English, e.g. what's using my disk?"><button class="btn" id="tg">Translate</button></div><div id="to2" style="margin-top:12px"></div>`;
+ const go=async()=>{const q=$("#tq",b).value.toLowerCase();const o=$("#to2",b);const hit=CMDS.find(c=>c[0].test(q));
+  if(hit){o.innerHTML=`<div class="card"><h3>❯ <span class="mono">${esc(hit[1])}</span></h3><p class="muted">${hit[2]}</p><button class="btn ghost" onclick="navigator.clipboard.writeText('${hit[1].replace(/'/g,"\\'")}');toast('Copied')">Copy</button></div>`;return}
+  o.innerHTML='<p class="muted">Asking local model…</p>';try{o.innerHTML=`<div class="card mono" style="white-space:pre-wrap;user-select:text">${esc((await ollamaChat("Give one safe Linux (Debian) command for: "+q+". Then one line explaining it. Warn if destructive.")).text)}</div>`}catch(e){o.innerHTML='<p class="muted">No built-in match and local model unavailable.</p>'}};
+ $("#tg",b).onclick=go;$("#tq",b).onkeydown=e=>e.key==="Enter"&&go()};
+
+/* ================= PREMIUM ================= */
+RENDER.studio=b=>{const prem=APPS.filter(a=>a.cat==="Premium"&&a.id!=="studio");
+ b.innerHTML=`<div class="kpis">${kpi("License",S.premium?"Premium":"Free",S.premium?"All studio apps unlocked":"Studio apps locked",S.premium?"g":"w")}${kpi("Studio apps",prem.length,"")}${kpi("Edition",S.premium?'<span id="ed">AI Studio</span>':"—","Standard or AI Studio","p")}</div>
+ ${S.premium?"":`<div class="card"><h3>🔑 Unlock Premium</h3><p class="muted" style="margin-bottom:10px">Placeholder licensing: any key in the form <span class="mono">VTX-XXXX-XXXX-XXXX</span> unlocks in this demo. Real licensing (signed offline keys) is in the plan. No payment flow is wired.</p>
+ <div class="row"><input id="pk" class="mono" placeholder="VTX-XXXX-XXXX-XXXX" style="flex:1"><button class="btn" onclick="if(/^VTX(-[A-Z0-9]{4}){3}$/i.test($('#pk').value)){S.premium=true;save();rerender('studio');toast('◆ Premium unlocked','good')}else toast('Invalid key format','bad')">Activate</button></div></div>`}
+ <div class="grid">${prem.map((a,i)=>`<button class="app-tile card" style="animation-delay:${i*.04}s" onclick="openApp('${a.id}')"><span class="ic">${a.i}</span><span class="nm"><b>${a.n}</b></span><div class="muted" style="font-size:.75em;margin-top:4px">${a.d}</div>${S.premium?"":'<span class="lock">🔒</span>'}</button>`).join("")}</div>
+ ${S.premium?`<button class="btn ghost" style="margin-top:10px" onclick="S.premium=false;save();rerender('studio')">Deactivate (testing)</button>`:""}`};
+function premiumPanel(b,a,kp,body){b.innerHTML=`<p class="note">${a.n}: UI preview with demo data. The local generation back end is listed in the Linux layer plan.</p><div class="kpis">${kp}</div>${body}`}
+RENDER.mail=(b,a)=>premiumPanel(b,a,kpi("Inbox","42","12 unread","p")+kpi("Drafts by AI","5","Awaiting review","w")+kpi("Mode","Review","Per account","g"),
+ `<div class="card"><h3>Accounts</h3>${["Personal (IMAP)","Business (M365)"].map(x=>`<div class="row"><span class="grow">${x}</span><select><option>Review before send</option><option>Auto-send</option></select></div>`).join("")}</div>
+  <div class="card"><h3>Summaries</h3>${[["Vendor","Invoice #2231 due Friday. Amount and terms unchanged."],["Team","Asks to move Thursday meeting to 2 PM."]].map(x=>`<div class="row"><b>${x[0]}</b><span class="grow muted">${x[1]}</span><button class="btn ghost">Draft reply</button></div>`).join("")}</div>`);
+RENDER.vconv=(b,a)=>premiumPanel(b,a,kpi("Speakers","2","US + UK voices")+kpi("Length","1:42","")+kpi("Export","WAV + SRT","","g"),
+ `<div class="card"><h3>Script</h3>${[["A (US)","Welcome back to the show."],["B (UK)","Glad to be here."]].map(x=>`<div class="row"><span class="tag">${x[0]}</span><input class="grow" value="${x[1]}"><span class="muted">pause</span><input type="number" value="0.4" step=".1" style="width:70px"></div>`).join("")}<button class="btn" style="margin-top:8px">Render (local TTS)</button></div>`);
+const gen=(label)=>`<div class="card"><h3>Prompt</h3><textarea rows="3" placeholder="Describe the ${label}…"></textarea><div class="row"><button class="btn" onclick="this.nextElementSibling.style.width='100%'">Generate</button><div class="bar grow"><i style="width:0"></i></div></div></div>`;
+RENDER.image=(b,a)=>premiumPanel(b,a,kpi("Engine","SDXL / FLUX","Local, GPU")+kpi("Queue","0","")+kpi("VRAM need","8–12 GB","","w"),gen("image"));
+RENDER.i2v=(b,a)=>premiumPanel(b,a,kpi("Engine","Img→Video","Local, GPU")+kpi("Effects","12","Overlays + AI FX")+kpi("VRAM need","12 GB+","","w"),gen("motion"));
+RENDER.music=(b,a)=>premiumPanel(b,a,kpi("Engine","Local music model","Vocals + instrumental")+kpi("Songs","0","")+kpi("Lyrics AI","On","","g"),gen("song (genre, mood, lyrics theme)"));
+RENDER.persona=(b,a)=>premiumPanel(b,a,kpi("Characters","3","")+kpi("Voices","6","")+kpi("Talking video","Local","","g"),gen("character"));
+RENDER.performer=(b,a)=>premiumPanel(b,a,kpi("Performers","1","")+kpi("Album covers","0","")+kpi("Engine","Local","","g"),gen("performer or album cover"));
+RENDER.idcard=(b,a)=>premiumPanel(b,a,kpi("Template","CR80","85.6×54 mm")+kpi("Printer","CUPS","Any PVC-capable")+kpi("Records","0",""),
+ `<div class="cols"><div class="card"><h3>Fields</h3><input placeholder="Name" style="width:100%;margin-bottom:6px"><input placeholder="ID number" style="width:100%;margin-bottom:6px"><input type="file" accept="image/*"></div>
+  <div class="card" style="display:grid;place-items:center"><div style="width:256px;height:162px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));padding:14px;color:#04121a"><b>${BRAND.toUpperCase()}</b><div style="margin-top:40px;font-weight:700">FULL NAME</div><div class="mono">ID 000000</div></div></div></div>`);
+RENDER.vm=(b,a)=>premiumPanel(b,a,kpi("VMs","2","")+kpi("Running","1","","g")+kpi("Snapshots","5","","p"),
+ `<div class="card"><h3>Machines</h3>${[["Win11-Bridge","Running","4 vCPU · 8 GB"],["Ubuntu-Test","Off","2 vCPU · 4 GB"]].map(v=>`<div class="row"><span class="grow"><b>${v[0]}</b> <span class="muted">${v[2]}</span></span><span class="${v[1]==="Running"?"ok":"muted"}">${v[1]}</span><button class="btn ghost">Snapshot</button><button class="btn ghost">Revert</button></div>`).join("")}</div><p class="muted">Back end: libvirt + QEMU/KVM, VirtIO, SPICE.</p>`);
+let rec=null,chunks=[],takes=[];
+RENDER.recorder=(b,a)=>{b.innerHTML=`<div class="kpis">${kpi("Status",'<span id="rs">Idle</span>',"")}${kpi("Takes",takes.length,"This session","p")}${kpi("Format","WebM/Opus","Browser; OS adds WAV/MP3/FLAC")}</div>
+ <button class="btn" id="rb">⏺ Record mic</button> <button class="btn ghost" id="rx" disabled>■ Stop</button><div class="card" style="margin-top:12px">${takes.map((t,i)=>`<div class="row"><span class="grow">Take ${i+1} · ${t.at}</span><audio controls src="${t.url}"></audio><a class="btn ghost" download="take${i+1}.webm" href="${t.url}">Export</a></div>`).join("")||'<p class="muted">No recordings.</p>'}</div>`;
+ $("#rb",b).onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});rec=new MediaRecorder(s);chunks=[];rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{s.getTracks().forEach(t=>t.stop());mediaOn=false;$("#micDot").className="dot";takes.push({at:new Date().toLocaleTimeString(),url:URL.createObjectURL(new Blob(chunks,{type:"audio/webm"}))});rerender("recorder")};rec.start();mediaOn=true;$("#micDot").className="dot warn";$("#rs",b).textContent="Recording…";$("#rb",b).disabled=true;$("#rx",b).disabled=false}catch(e){toast("Mic unavailable: "+esc(e.message),"bad")}};
+ $("#rx",b).onclick=()=>rec&&rec.stop()};
+RENDER.models=b=>{b.innerHTML=`<div class="kpis">${kpi("Runtime",'<span id="mo">checking…</span>',"Ollama on localhost","g")}${kpi("Models",'<span id="mc">—</span>',"")}${kpi("Disk",'<span id="md">—</span>',"Sum of model sizes","p")}</div><div class="card" id="ml"></div>
+ <div class="row"><input id="mp" placeholder="model to pull, e.g. llama3.2:3b" style="flex:1"><button class="btn" id="mpb">Pull</button></div><p class="note">Pull downloads from the Ollama registry: a NETWORK action you start. It is logged in the Privacy Center.</p>`;
+ ollamaTags().then(m=>{$("#mo",b).textContent="Online";$("#mc",b).textContent=m.length;const gb=m.reduce((a,x)=>a+x.size,0)/1e9;$("#md",b).textContent=gb.toFixed(1)+" GB";
+  $("#ml",b).innerHTML=m.map(x=>`<div class="row"><span class="grow"><b>${esc(x.name)}</b> <span class="muted">${x.details?.parameter_size||""} ${x.details?.quantization_level||""}</span></span><span class="mono">${(x.size/1e9).toFixed(2)} GB</span><button class="btn ghost" onclick="S.model='${esc(x.name)}';save();toast('Default model: ${esc(x.name)}')">Use</button></div>`).join("")||'<p class="muted">No models.</p>'})
+  .catch(()=>{$("#mo",b).textContent="Offline";$("#ml",b).innerHTML='<p class="muted">Ollama not reachable at localhost:11434, or this page origin is not allowed (set OLLAMA_ORIGINS).</p>'});
+ $("#mpb",b).onclick=async()=>{const n=$("#mp",b).value.trim();if(!n)return;logEgress("registry.ollama.ai","pull "+n,true);toast("Pulling "+esc(n)+"…");try{const r=await fetch(OLLAMA+"/api/pull",{method:"POST",body:JSON.stringify({name:n,stream:false})});toast(r.ok?"Pulled "+esc(n):"Pull failed",r.ok?"good":"bad");rerender("models")}catch(e){toast("Pull failed: "+esc(e.message),"bad")}}};
+
+/* ================= BACKGROUND FX ================= */
+(function fx(){const c=$("#fx"),x=c.getContext("2d");let P=[];const rs=()=>{c.width=innerWidth;c.height=innerHeight;P=Array.from({length:Math.min(90,innerWidth/16)},()=>({x:Math.random()*c.width,y:Math.random()*c.height,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25}))};rs();addEventListener("resize",rs);
+ const col=()=>getComputedStyle(document.body).getPropertyValue("--accent").trim()||"#22d3ee";
+ (function loop(){x.clearRect(0,0,c.width,c.height);const a=col();x.fillStyle=a;x.strokeStyle=a;
+  for(const p of P){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>c.width)p.vx*=-1;if(p.y<0||p.y>c.height)p.vy*=-1;x.globalAlpha=.6;x.beginPath();x.arc(p.x,p.y,1.4,0,7);x.fill()}
+  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const d=Math.hypot(P[i].x-P[j].x,P[i].y-P[j].y);if(d<120){x.globalAlpha=(1-d/120)*.18;x.beginPath();x.moveTo(P[i].x,P[i].y);x.lineTo(P[j].x,P[j].y);x.stroke()}}
+  requestAnimationFrame(loop)})()})();
+
+/* ================= KEYBOARD (mirrors OS shortcuts) ================= */
+addEventListener("keydown",e=>{
+ if(e.key==="Escape"){toggleLauncher(false);return}
+ if((e.key==="Meta"||e.key==="OS")&&!e.repeat){toggleLauncher();return}
+ if(e.altKey&&e.code==="Space"){e.preventDefault();openApp("assistant")}       // OS: Super+Space voice question
+ if(e.altKey&&e.code==="KeyA"){e.preventDefault();openApp("text")}             // OS: Super+A selected-text helper
+ if(e.altKey&&e.code==="KeyR"){e.preventDefault();openApp("voice")}            // OS: Super+R read aloud
+ if(e.altKey&&e.shiftKey&&e.code==="KeyS"){e.preventDefault();openApp("screen")}// OS: Super+Shift+S look at screen
+ if(e.ctrlKey&&e.code==="Space"){e.preventDefault();toggleLauncher()}
+});
+
+/* ================= START ================= */
+applyPrefs();renderDock();tick();setInterval(tick,1000);
+setTimeout(()=>{$("#boot").classList.add("out");setTimeout(()=>{$("#boot").remove();if(!localStorage.getItem("vantix.welcomed")){localStorage.setItem("vantix.welcomed","1");openApp("welcome")}},800)},2700);
+</script>
+</body>
+</html>

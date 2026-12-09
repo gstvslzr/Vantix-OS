@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vantix OS — Desktop Shell v1.4</title>
+<!--
+  Vantix OS Desktop Shell v1.4  (v1.4: full edition, all Studio apps included, no license gate; v1.3: native bridge for the Vantix ISO — launches whitelisted apps via vantix-shell host; v1.2: Gus Salazar app suite integrated; palette = MySysPilot/MyPhoneHub theme)  (working name — change BRAND below)
+  Single-file HTML5. No external requests by default. No telemetry.
+  Off-machine traffic: NONE unless the user turns on a feature marked "NETWORK" in Privacy Center.
+  Local-only traffic: optional calls to a local Ollama server (http://localhost:11434) from the
+  Assistant and Model Manager. For file:// pages, Ollama must allow the origin (OLLAMA_ORIGINS="*" or "null").
+  THEME: tokens copied from MySysPilot v1.9.8 / MyPhoneHub v1.6 (Gus Salazar "My" app family): bg #060b17, cyan #22d3ee, blue #3b82f6, green #1ee39a. Swap the :root variables once the ROBOTEdge / MyCryptoTrades theme is provided.
+-->
+<style>
+:root{
+  /* ===== THEME TOKENS (PLACEHOLDER — replace with ROBOTEdge/MyCryptoTrades values) ===== */
+  --bg:#060b17; --bg2:#0a1324; --panel:rgba(10,19,36,.80); --panel-solid:#0b1630;
+  --line:rgba(80,150,255,.16); --text:#e7f0ff; --muted:#8ea3c4;
+  --accent:#22d3ee; --accent2:#3b82f6; --good:#1ee39a; --warn:#fbbf24; --bad:#fb4f6e;
+  --glow:0 0 0 1px rgba(47,139,255,.28),0 10px 40px rgba(0,0,0,.55),0 0 50px rgba(47,139,255,.08);
+  --radius:14px; --font:"Segoe UI Variable","Segoe UI","Inter",system-ui,-apple-system,sans-serif; --num:"Bahnschrift","DIN Alternate","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+  --scale:1; --ease:cubic-bezier(.2,.8,.2,1);
+}
+body.light{
+  --bg:#eaf0f8; --bg2:#ffffff; --panel:rgba(255,255,255,.86); --panel-solid:#fff;
+  --line:rgba(20,40,80,.12); --text:#0c1a33; --muted:#4c5f7d; --accent:#0aa5c2; --accent2:#2563eb;
+  --glow:0 0 0 1px rgba(14,116,144,.2),0 10px 30px rgba(20,40,80,.15);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--font);color:var(--text);background:var(--bg);font-size:calc(14px*var(--scale));user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical;width:100%;font-family:var(--mono)}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+
+/* ===== Wallpaper ===== */
+#wall{position:fixed;inset:0;z-index:0;background:
+  radial-gradient(1200px 700px at 15% 10%,rgba(47,139,255,.20),transparent 60%),
+  radial-gradient(900px 600px at 85% 90%,rgba(47,139,255,.12),transparent 60%),
+  linear-gradient(160deg,var(--bg),var(--bg2));}
+#wall canvas{position:absolute;inset:0;opacity:.55}
+
+/* ===== Boot ===== */
+#boot{position:fixed;inset:0;z-index:9999;background:#03060c;display:grid;place-items:center;transition:opacity .8s var(--ease)}
+#boot.out{opacity:0;pointer-events:none}
+/* ===== Animated GS logo ===== */
+.glogo{position:relative;display:inline-block;width:var(--lw,180px);aspect-ratio:319/248;perspective:700px}
+.glogo .gl-in{position:absolute;inset:0;transform-style:preserve-3d;animation:gFloat 6s ease-in-out infinite}
+.glogo img{width:100%;height:100%;display:block;filter:drop-shadow(0 0 14px rgba(47,139,255,.55));animation:gGlow 3.2s ease-in-out infinite}
+.glogo .gl-in::after{content:"";position:absolute;inset:0;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat;
+  background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.85) 48%,rgba(190,230,255,.5) 52%,transparent 65%) 0 0/250% 100% no-repeat;
+  background-position:150% 0;animation:gShine 4.5s 1.2s ease-in-out infinite;mix-blend-mode:screen;pointer-events:none}
+.glogo::before{content:"";position:absolute;left:12%;right:12%;bottom:-6%;height:14%;border-radius:50%;background:radial-gradient(closest-side,rgba(47,139,255,.55),transparent);filter:blur(6px);animation:gPool 3.2s ease-in-out infinite}
+.glogo.boot .gl-in{animation:gIntro 1.6s var(--ease) both,gFloat 6s 1.6s ease-in-out infinite}
+.glogo.mini{--lw:26px}.glogo.mini::before{display:none}.glogo.mini .gl-in{animation:none;transition:transform .7s var(--ease)}
+.glogo.mini img{filter:drop-shadow(0 0 5px rgba(47,139,255,.7))}
+.glogo.mini:hover .gl-in{transform:rotateY(360deg)}
+.glogo.dock{--lw:34px}.glogo.dock::before{display:none}.glogo.dock .gl-in{animation:gFloat 6s ease-in-out infinite}
+@keyframes gIntro{0%{opacity:0;transform:scale(.55) rotateY(-70deg) translateZ(-120px);filter:blur(14px) brightness(2.2)}
+  60%{opacity:1;filter:blur(0) brightness(1.5)}100%{opacity:1;transform:none;filter:none}}
+@keyframes gFloat{0%,100%{transform:rotateY(-9deg) rotateX(4deg) translateY(0)}50%{transform:rotateY(9deg) rotateX(-3deg) translateY(-5px)}}
+@keyframes gGlow{0%,100%{filter:drop-shadow(0 0 10px rgba(47,139,255,.45))}50%{filter:drop-shadow(0 0 26px rgba(47,139,255,.9)) brightness(1.12)}}
+@keyframes gShine{0%{background-position:150% 0}45%,100%{background-position:-60% 0}}
+@keyframes gPool{0%,100%{opacity:.55;transform:scaleX(.9)}50%{opacity:1;transform:scaleX(1.05)}}
+#boot .ring{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;border:1px solid rgba(47,139,255,.35);animation:ringOut 2.4s .3s var(--ease) infinite;opacity:0}
+#boot .ring.r2{animation-delay:1.1s}
+@keyframes ringOut{0%{opacity:.8;transform:scale(.4)}100%{opacity:0;transform:scale(1.6)}}
+@media (prefers-reduced-motion:reduce){.glogo *,.glogo::before,#boot .ring{animation:none!important}}
+.boot-name{margin-top:18px;text-align:center;letter-spacing:.4em;font-weight:700;font-size:20px;color:#e6edf7;opacity:0;animation:fadeUp .8s .8s forwards}
+.boot-bar{margin:22px auto 0;width:220px;height:3px;background:#0b1a33;border-radius:3px;overflow:hidden}
+.boot-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));animation:load 2.1s .4s var(--ease) forwards}
+@keyframes load{to{width:100%}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== Top bar ===== */
+#top{position:fixed;top:0;left:0;right:0;height:38px;z-index:500;display:flex;align-items:center;gap:14px;padding:0 14px;
+  background:var(--panel);backdrop-filter:blur(18px) saturate(1.4);border-bottom:1px solid var(--line)}
+#top .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.08em}
+#top .brand svg{width:20px;height:20px}
+#top .spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:.82em;color:var(--muted);transition:.2s}
+.pill:hover{border-color:var(--accent);color:var(--text)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--good);box-shadow:0 0 8px var(--good)}
+.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+#clock{font-variant-numeric:tabular-nums;font-weight:600}
+
+/* ===== Desktop layouts ===== */
+#dock{position:fixed;z-index:400;display:flex;gap:6px;padding:8px;background:var(--panel);backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:var(--glow);transition:all .5s var(--ease)}
+body[data-layout="mac"] #dock{bottom:10px;left:50%;transform:translateX(-50%);border-radius:18px}
+body[data-layout="win"] #dock{bottom:0;left:0;right:0;border-radius:0;justify-content:center;border-left:0;border-right:0;border-bottom:0}
+body[data-layout="vantix"] #dock{left:10px;top:50%;transform:translateY(-50%);flex-direction:column;border-radius:18px}
+.dk{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:22px;position:relative;transition:transform .25s var(--ease),background .2s}
+.dk:hover{background:rgba(47,139,255,.12);transform:translateY(-4px) scale(1.08)}
+body[data-layout="vantix"] .dk:hover{transform:translateX(4px) scale(1.08)}
+.dk.run::after{content:"";position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.dk .tip{position:absolute;bottom:56px;white-space:nowrap;background:var(--panel-solid);border:1px solid var(--line);padding:3px 8px;border-radius:6px;font-size:12px;opacity:0;pointer-events:none;transition:.2s}
+body[data-layout="vantix"] .dk .tip{bottom:auto;left:56px}
+.dk:hover .tip{opacity:1}
+.sep{width:1px;background:var(--line);margin:4px 2px}
+body[data-layout="vantix"] .sep{width:auto;height:1px}
+
+/* ===== Desktop widgets ===== */
+#desk{position:fixed;inset:38px 0 0 0;z-index:1;padding:28px 28px 90px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;align-content:start;pointer-events:none}
+body[data-layout="win"] #desk,body[data-layout="mac"] #desk{padding-left:28px}
+.widget{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;backdrop-filter:blur(14px);animation:fadeUp .6s var(--ease) both}
+.widget h4{font-size:.75em;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.big{font-size:2.2em;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ===== Launcher ===== */
+#launcher{position:fixed;inset:0;z-index:800;background:rgba(3,6,12,.55);backdrop-filter:blur(10px);display:none;align-items:flex-start;justify-content:center;padding-top:9vh}
+#launcher.show{display:flex;animation:fade .25s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.lpanel{width:min(920px,92vw);max-height:78vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:var(--glow);animation:pop .35s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+.lpanel input{width:100%;font-size:1.15em;padding:12px 14px;margin-bottom:14px}
+.cat{font-size:.72em;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:14px 4px 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.app-tile{padding:14px 10px;border-radius:12px;border:1px solid transparent;text-align:center;transition:.2s var(--ease);position:relative}
+.app-tile:hover{border-color:var(--line);background:rgba(47,139,255,.07);transform:translateY(-2px)}
+.app-tile .ic{font-size:28px;display:block;margin-bottom:6px}
+.app-tile .nm{font-size:.85em}
+.lock{position:absolute;top:6px;right:8px;font-size:11px}
+
+/* ===== Windows ===== */
+.win{position:fixed;z-index:100;min-width:380px;min-height:260px;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(22px) saturate(1.3);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--glow);overflow:hidden;
+  animation:winIn .38s var(--ease);transition:left .35s var(--ease),top .35s var(--ease),width .35s var(--ease),height .35s var(--ease),opacity .25s,transform .25s;resize:both}
+.win.dragging{transition:none}
+.win.closing{opacity:0;transform:scale(.94)}
+.win.min{opacity:0;transform:translateY(60px) scale(.6);pointer-events:none}
+.win.focus{box-shadow:0 0 0 1px var(--accent),0 20px 60px rgba(0,0,0,.6)}
+@keyframes winIn{from{opacity:0;transform:scale(.92) translateY(14px)}to{opacity:1;transform:none}}
+.wbar{height:40px;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);cursor:grab;flex-shrink:0}
+.wbar .t{flex:1;font-weight:600;display:flex;align-items:center;gap:8px}
+.wbtn{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--muted);transition:.15s}
+.wbtn:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.wbtn.x:hover{background:var(--bad);color:#fff}
+.wbody{flex:1;overflow:auto;padding:18px}
+
+/* ===== Dashboard components ===== */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;position:relative;overflow:hidden;animation:fadeUp .5s var(--ease) both}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.kpi.g::before{background:var(--good)}.kpi.w::before{background:var(--warn)}.kpi.b::before{background:var(--bad)}.kpi.p::before{background:var(--accent2)}
+.kpi .l{font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font-family:var(--num);font-size:1.6em;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:.8em;color:var(--muted);margin-top:2px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;animation:fadeUp .5s var(--ease) both}
+.card h3{font-size:.95em;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1}
+.btn{padding:7px 14px;border-radius:9px;background:rgba(47,139,255,.12);border:1px solid rgba(47,139,255,.35);color:var(--accent);font-weight:600;transition:.2s}
+.btn:hover{background:var(--accent);color:#04121a}
+.btn.ghost{background:none;border-color:var(--line);color:var(--text)}
+.btn.danger{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.4);color:var(--bad)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.tag{font-size:.7em;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.demo{border-color:rgba(251,191,36,.5);color:var(--warn)}
+.tag.net{border-color:rgba(248,113,113,.5);color:var(--bad)}
+.tag.local{border-color:rgba(52,211,153,.5);color:var(--good)}
+.tag.prem{border-color:rgba(167,139,250,.6);color:var(--accent2)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{padding:7px 14px;transition:.2s}
+.seg button.on{background:var(--accent);color:#04121a;font-weight:700}
+.switch{width:40px;height:22px;border-radius:99px;background:var(--line);position:relative;transition:.25s;flex-shrink:0}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.25s var(--ease)}
+.switch.on{background:var(--accent)}.switch.on::after{left:21px}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:8px;transition:width .8s var(--ease)}
+.spark{width:100%;height:60px}
+.mono{font-family:var(--mono);font-size:.88em}
+.muted{color:var(--muted)}
+.note{font-size:.82em;color:var(--muted);padding:10px 12px;border-left:3px solid var(--warn);background:rgba(251,191,36,.06);border-radius:6px;margin-bottom:12px}
+.chat{display:flex;flex-direction:column;gap:10px;min-height:200px}
+.msg{max-width:82%;padding:10px 13px;border-radius:12px;line-height:1.45;animation:fadeUp .3s var(--ease);white-space:pre-wrap;user-select:text}
+.msg.u{align-self:flex-end;background:rgba(47,139,255,.14);border:1px solid rgba(47,139,255,.3)}
+.msg.a{align-self:flex-start;background:var(--bg2);border:1px solid var(--line)}
+.plan{border:1px solid var(--accent2);border-radius:10px;padding:10px;margin-top:8px}
+.ok{color:var(--good)}.er{color:var(--bad)}.wa{color:var(--warn)}
+
+/* ===== Gus suite ===== */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:.8em;padding:4px 10px;border-radius:99px;background:rgba(34,211,238,.08);border:1px solid var(--line);animation:fadeUp .4s var(--ease) both}
+.hero{display:flex;gap:16px;align-items:center;padding:16px;border-radius:14px;margin-bottom:14px;background:linear-gradient(120deg,rgba(34,211,238,.12),rgba(59,130,246,.10) 60%,transparent);border:1px solid var(--line);animation:fadeUp .45s var(--ease) both}
+.hero .hic{font-size:40px;width:64px;height:64px;display:grid;place-items:center;border-radius:16px;background:var(--bg2);border:1px solid var(--line);box-shadow:0 0 24px rgba(34,211,238,.18)}
+.hero h2{font-size:1.35em}.hero .by{font-size:.8em;color:var(--muted)}
+.cmd{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:.85em;margin:4px 0;user-select:text}
+.cmd span{flex:1;overflow-x:auto;white-space:nowrap}
+.suite-tile .ver{display:block;font-size:.7em;color:var(--muted);margin-top:2px}
+iframe.appframe{width:100%;height:calc(100% - 4px);border:0;border-radius:10px;background:#fff}
+/* ===== Toasts ===== */
+#toasts{position:fixed;right:16px;top:50px;z-index:900;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--panel-solid);border:1px solid var(--line);border-left:3px solid var(--accent);padding:10px 14px;border-radius:10px;min-width:260px;box-shadow:var(--glow);animation:slideIn .4s var(--ease)}
+@keyframes slideIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body data-layout="vantix">
+
+<div id="boot">
+  <div>
+    <div style="text-align:center;position:relative"><span class="ring"></span><span class="ring r2"></span><span class="glogo boot" style="--lw:200px"><span class="gl-in"><img class="LOGO" alt=""></span></span></div>
+    <div class="boot-name" id="bootName">VANTIX OS</div>
+    <div class="boot-bar"><i></i></div>
+  </div>
+</div>
+
+<div id="wall"><canvas id="fx"></canvas></div>
+
+<header id="top">
+  <div class="brand"><span class="glogo mini"><span class="gl-in"><img class="LOGO" alt=""></span></span><span id="brandTop">VANTIX</span></div>
+  <button class="pill" onclick="toggleLauncher()">⌕ Apps <span class="mono">Super</span></button>
+  <div class="spacer"></div>
+  <button class="pill" onclick="openApp('privacy')" title="Mic / camera"><span class="dot" id="micDot"></span>Mic/Cam</button>
+  <button class="pill" onclick="openApp('privacy')" title="Cloud AI"><span class="dot on" id="cloudDot"></span><span id="cloudLbl">Cloud AI off</span></button>
+  <button class="pill" onclick="openApp('vpn')"><span class="dot" id="vpnDot"></span><span id="vpnLbl">VPN off</span></button>
+  <button class="pill" onclick="openApp('security')"><span class="dot on" id="secDot"></span><span id="secLbl">Balanced</span></button>
+  <button class="pill" id="instPill" style="display:none;border-color:var(--accent);color:var(--accent)" onclick="native('installer')">⬇ Install Vantix OS</button>
+  <span id="clock"></span>
+  <button class="pill" id="pwrPill" style="display:none" onclick="powerMenu()" title="Power">⏻</button>
+</header>
+
+<section id="desk"></section>
+<nav id="dock"></nav>
+<div id="launcher" onclick="if(event.target===this)toggleLauncher(false)"><div class="lpanel"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><span class="glogo" style="--lw:54px"><span class="gl-in"><img class="LOGO" alt=""></span></span><b style="letter-spacing:.12em" id="lBrand">VANTIX OS</b></div><input id="lsearch" placeholder="Search apps, or ask the assistant…  (Enter)" autocomplete="off"><div id="lgrid"></div></div></div>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+/* ================= CONFIG ================= */
+const LOGO = "data:image/webp;base64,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"; // GS logo (user supplied)
+const BRAND = "Vantix OS";            // working name; change here
+const VERSION = "1.4";
+/* Native bridge: present only inside the vantix-shell WebKitGTK host on Vantix OS. Host runs whitelisted commands only. */
+const NATIVE = !!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.vantix);
+const LIVE = !!(window.VANTIX_NATIVE&&window.VANTIX_NATIVE.live);
+function native(id){if(!NATIVE){toast("Launching needs Vantix OS (vantix-shell host).","warn");return}window.webkit.messageHandlers.vantix.postMessage(JSON.stringify({launch:id}));toast("▶ Launching "+esc(id)+"…")}
+const OLLAMA = "http://localhost:11434"; // LOCAL ONLY
+const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ================= STATE (persisted locally only) ================= */
+const DEF = {theme:"dark",layout:"vantix",scale:1,security:"Balanced",secHistory:[],vpn:false,killSwitch:true,
+  cloudAI:false,premium:true,model:"auto",aiMemory:[],egress:[],reminders:[],installed:{},wake:false,netFeatures:false};
+let S = Object.assign({},DEF, JSON.parse(localStorage.getItem("vantix.state")||"{}")); S.premium=true;
+const save=()=>localStorage.setItem("vantix.state",JSON.stringify(S));
+let cloudKey = null; // BYO key: memory only, never persisted
+
+function toast(t,c){const d=document.createElement("div");d.className="toast";if(c)d.style.borderLeftColor=`var(--${c})`;d.innerHTML=t;$("#toasts").append(d);setTimeout(()=>{d.style.transition=".4s";d.style.opacity=0;d.style.transform="translateX(30px)";setTimeout(()=>d.remove(),400)},3600)}
+function logEgress(dest,what,allowed){S.egress.unshift({t:new Date().toLocaleTimeString(),dest,what,allowed});S.egress=S.egress.slice(0,50);save()}
+
+/* ================= APP REGISTRY =================
+   cat: Core | AI | Protect | System | Studio | Roadmap
+   status: live (works here) | demo (simulated data; real backend in Linux layer) | planned        */
+const APPS_SUITE_PLACEHOLDER=0;
+const APPS = [
+ {id:"assistant",n:"Assistant",i:"✦",cat:"AI",st:"live",d:"Local AI assistant with Do-it-for-me plans, confirm and undo"},
+ {id:"control",n:"Control Center",i:"⚙",cat:"Core",st:"live",d:"Theme, layout, scale, AI setup, cloud AI"},
+ {id:"welcome",n:"Welcome",i:"👋",cat:"Core",st:"live",d:"First-boot wizard"},
+ {id:"doctor",n:"System Doctor",i:"🩺",cat:"Protect",st:"demo",d:"Checks network, sound, disk, updates, printing; fix all (back end: MySysPilot)"},
+ {id:"security",n:"Security Center",i:"🛡",cat:"Protect",st:"demo",d:"Relaxed / Balanced / Strict / Lockdown with undo"},
+ {id:"privacy",n:"AI Privacy Center",i:"👁",cat:"Protect",st:"live",d:"AI memory, mic/camera, egress log, cloud switch"},
+ {id:"vpn",n:"VPN",i:"🔒",cat:"Protect",st:"demo",d:"WireGuard client, kill switch, leak test"},
+ {id:"remote",n:"Safe Remote Help",i:"🤝",cat:"Protect",st:"demo",d:"One-time code, you approve, auto-off in 60 min"},
+ {id:"rescue",n:"Drive Rescue",i:"🛟",cat:"Protect",st:"demo",d:"Copy files off a failing drive"},
+ {id:"files",n:"Ask Your Files",i:"🗂",cat:"AI",st:"live",d:"Find files by description; answers cite sources"},
+ {id:"writer",n:"Writer",i:"✍",cat:"AI",st:"live",d:"Drafts text that cites your files"},
+ {id:"code",n:"Code Helper",i:"⌨",cat:"AI",st:"live",d:"Coding agent with diff review and undo"},
+ {id:"voice",n:"Voice & Read Aloud",i:"🎙",cat:"AI",st:"live",d:"Read aloud, dictation, voice question, wake word"},
+ {id:"text",n:"Text Helper",i:"🔤",cat:"AI",st:"live",d:"Explain / summarize / translate / fix selected text"},
+ {id:"screen",n:"Look at My Screen",i:"🖥",cat:"AI",st:"demo",d:"Describe what is on screen (local vision model)"},
+ {id:"engines",n:"AI Engines & Setup",i:"⚡",cat:"System",st:"live",d:"GPU check, model picked for your hardware"},
+ {id:"bridge",n:"App Bridge",i:"🪟",cat:"System",st:"demo",d:"Windows apps in their own windows (your license)"},
+ {id:"software",n:"Software Center",i:"📦",cat:"System",st:"demo",d:"Install by asking; add/remove to free space"},
+ {id:"updates",n:"Updates",i:"⟳",cat:"System",st:"demo",d:"Signed update channel"},
+ {id:"clock",n:"Clock & Reminders",i:"⏰",cat:"Core",st:"live",d:"Timers, alarms, reminders (voice-ready)"},
+ {id:"monitor",n:"System Monitor",i:"📈",cat:"System",st:"demo",d:"CPU, RAM, disk, network"},
+ /* Studio (all included) */
+ {id:"studio",n:"Studio Hub",i:"◆",cat:"Studio",st:"live",d:"Unified studio control center"},
+ {id:"mail",n:"Mail Assistant",i:"✉",cat:"Studio",st:"demo",d:"Summarize, draft, review-or-auto-send per account"},
+ {id:"vconv",n:"Voice Conversation Studio",i:"🗣",cat:"Studio",st:"demo",d:"Multi-speaker dialogue, export audio + captions"},
+ {id:"image",n:"Image Creator",i:"🎨",cat:"Studio",st:"demo",d:"Local text-to-image"},
+ {id:"i2v",n:"Image → Video",i:"🎞",cat:"Studio",st:"demo",d:"Animate images, effects, overlays"},
+ {id:"music",n:"Music Studio",i:"🎵",cat:"Studio",st:"demo",d:"Local AI songs with vocals and lyrics"},
+ {id:"persona",n:"Persona Studio",i:"🎭",cat:"Studio",st:"demo",d:"AI characters, narration, talking-head video"},
+ {id:"performer",n:"Performer Studio",i:"🎤",cat:"Studio",st:"demo",d:"AI performers and album covers"},
+ {id:"idcard",n:"ID Card Maker",i:"🪪",cat:"Studio",st:"demo",d:"Design and print PVC ID cards"},
+ {id:"vm",n:"VM Manager",i:"🧊",cat:"Studio",st:"demo",d:"Create, snapshot, revert VMs (KVM/VirtIO/SPICE)"},
+ {id:"recorder",n:"Audio Recorder",i:"⏺",cat:"Studio",st:"live",d:"Record mic audio; history and export"},
+ {id:"models",n:"Model Manager",i:"🧠",cat:"Studio",st:"live",d:"Manage local Ollama models"},
+ /* Roadmap (beyond competitor's shipped set) */
+ {id:"term",n:"Terminal Assistant",i:"❯",cat:"Roadmap",st:"live",d:"Plain English → command, explain, learn mode"},
+ {id:"optimizer",n:"Optimizer & Modes",i:"🚀",cat:"Roadmap",st:"planned",d:"Gaming / Creator / Developer modes, tuning"},
+ {id:"drivers",n:"Driver Manager",i:"🔧",cat:"Roadmap",st:"planned",d:"GPU drivers, detection, repair"},
+ {id:"automate",n:"Automation Engine",i:"🔁",cat:"Roadmap",st:"planned",d:"When X happens, do Y"},
+ {id:"iso",n:"ISO Builder",i:"💿",cat:"Roadmap",st:"planned",d:"Build your own ISO; multiboot media via MyBootDeck"},
+];
+const SUITE = [
+{
+"id": "gsexplorer",
+"n": "GSExplorer+",
+"i": "📁",
+"ver": "26.10.5",
+"d": "Dual-pane, keyboard-first file manager",
+"stack": "Python 3.12 + Qt 6 (PySide6), self-contained .deb",
+"lic": "GPL-3.0-or-later",
+"priv": "No telemetry, no auto-update. NETWORK: only when you use Connect or open a network location.",
+"feats": [
+"Dual pane + tabs",
+"Breadcrumb path bar",
+"Background operation queue",
+"Parallel / split copy",
+"Find Files",
+"Find Duplicates",
+"Sync & Backup (scheduled timers)",
+"Archives",
+"Preview panel",
+"Built-in media player",
+"Network connections (keyring)",
+"Windows portable build"
+],
+"launch": [
+"gsexplorer-plus",
+"sudo apt install ./gsexplorer-plus_26.10.5_amd64.deb"
+],
+"role": "Default file manager for Vantix (xdg-mime inode/directory). Ask Your Files results open here.",
+"path": "~/Applications/Utilities/GSExplorer"
+},
+{
+"id": "phonehub",
+"n": "MyPhoneHub",
+"i": "📱",
+"ver": "1.6",
+"d": "Phone mirror, file manager and backup dashboard",
+"stack": "Python 3 stdlib localhost server + single-file HTML UI; wraps adb, scrcpy, libimobiledevice, ifuse, pymobiledevice3",
+"lic": "MIT",
+"priv": "Binds to 127.0.0.1 only. No outbound calls. Per-run token on every API call. Phone paths limited to /sdcard and /storage.",
+"feats": [
+"Device Overview",
+"Mirror (scrcpy)",
+"File Manager",
+"Photo Catalog",
+"Sync folders",
+"Backup sets",
+"Optimizer (battery & background)",
+"Connection: Android + iPhone/iPad",
+"Bluetooth status",
+"Jobs queue",
+"System / Help"
+],
+"launch": [
+"python3 MyPhoneHub_v1.6.py",
+"./MyPhoneHub_v1.6-x86_64.AppImage"
+],
+"role": "Phone integration for Vantix. Its data folder ~/MyPhoneHub is indexed by Ask Your Files (opt-in).",
+"path": "~/Applications/Mobile/MyPhoneHub"
+},
+{
+"id": "bootdeck",
+"n": "MyBootDeck",
+"i": "💽",
+"ver": "1.1.0",
+"d": "Multi-ISO bootable USB / disc builder (your multiboot)",
+"stack": "Python + GRUB (BIOS & UEFI), exFAT data partition, xorriso, QEMU",
+"lic": "see package",
+"priv": "Local only. USB writes run in a privileged helper that refuses the system disk and needs a 4-character confirmation.",
+"feats": [
+"Drives: prepare / update loader / eject",
+"Image library (badges, categories, persistence)",
+"SHA-256 / GPG verification",
+"Boot menu: countdown, default, password",
+"Display templates (My Dark, Midnight, Tactical, Ember, Daylight)",
+"Disc & hybrid ISO mastering",
+"Write media + read-back verify",
+"Test lab: QEMU BIOS / UEFI / Secure Boot",
+"CLI: probe, write, media, doctor"
+],
+"launch": [
+"mybootdeck",
+"mybootdeck doctor"
+],
+"role": "Delivers the Vantix ISO Builder roadmap item and puts Vantix on a multiboot USB with other ISOs.",
+"path": "~/Applications/Utilities/MyMultiboot"
+},
+{
+"id": "syspilot",
+"n": "MySysPilot",
+"i": "🧭",
+"ver": "1.9.8",
+"d": "Linux command center: optimizer, monitor, disks, speed test",
+"stack": "One Python 3 file (stdlib) serving a local dashboard; pkexec + UDisks2 for admin actions",
+"lic": "MIT",
+"priv": "127.0.0.1 + per-launch token + loopback Host check. NETWORK: leaves the machine only for Docker install and Speed Test (LibreSpeed / Cloudflare), when you click them.",
+"feats": [
+"Dashboard: CPU, memory, GPU, thermals",
+"Processes",
+"Services",
+"Startup apps",
+"Resources",
+"Packages / Uninstaller (apt, Snap, Flatpak)",
+"Repositories",
+"Cleaner",
+"Disk Usage with preview",
+"Duplicate finder",
+"Disk Utility + SMART + imaging",
+"Benchmark (CPU / GPU)",
+"Speed Test",
+"Docker",
+"App Backup",
+"Recovery",
+"Hardware info",
+"BootDeck (multiboot) built in",
+"Root session (time-limited)"
+],
+"launch": [
+"mysyspilot",
+"python3 MySysPilot_v1.9.8.py --no-browser"
+],
+"role": "The real back end for Vantix System Doctor, System Monitor, Software Center cleanup and Drive Rescue.",
+"path": "~/Applications/Utilities/mysyspilot"
+},
+{
+"id": "gsnotes",
+"n": "MyGSNotes+",
+"i": "📝",
+"ver": "26.12.02.7",
+"d": "Private, offline-first Markdown notes (PWA)",
+"stack": "Installable PWA, IndexedDB storage, service worker",
+"lic": "© Gustavo Salazar, all rights reserved",
+"priv": "No server, no telemetry. NETWORK: third-party libraries load from jsDelivr on first use (then cached); AI features only if you set a provider; dictation uses the browser speech service.",
+"feats": [
+"Edit / Split / View Markdown",
+"Notebooks, tags, tasks, search (tag: in: is:)",
+"[[Wiki links]] + backlinks",
+"Graph view",
+"Daily notes + templates",
+"Ask my notes with [n] citations",
+"Summarize / tags / flashcards (SM-2)",
+"Quick capture Alt+Q",
+"OCR + PDF text",
+"Reminders, Board, Calendar",
+"Vault notebooks (AES-256-GCM)",
+"Version history",
+"Projects: Grid, Kanban, Calendar, Timeline, Charts, Gallery",
+"Folder / WebDAV sync (optional, E2E passphrase)",
+"Publish note as HTML"
+],
+"launch": [
+"cd dist && python3 -m http.server 8080",
+"open http://localhost:8080"
+],
+"role": "Vantix notes app. Pair its 'Ask my notes' with the local Ollama provider so AI stays on the machine.",
+"path": "~/Applications/Utilities/GSNotes",
+"url": "http://localhost:8080"
+},
+{
+"id": "whatsappg",
+"n": "WhatsappG",
+"i": "💬",
+"ver": "1.1.1",
+"d": "Local-first P2P messenger + official WhatsApp Web",
+"stack": "Electron 45 / Chromium 156 desktop app; AppImage, .deb, source or browser mode",
+"lic": "see package",
+"priv": "P2P chats are local-first. NETWORK: WhatsApp Web connects to WhatsApp only when you open that section. v1.1.1 removed the unofficial client to comply with WhatsApp's Terms.",
+"feats": [
+"Local-first peer-to-peer chats",
+"Official WhatsApp Web via QR (green phone button)",
+"No background pre-load of WhatsApp",
+"Installer with launch test + auto-diagnosis",
+"Ubuntu 24.04 sandbox / AppArmor fix (asks first)",
+"--check diagnostics",
+"--uninstall [--purge]"
+],
+"launch": [
+"whatsappg",
+"sh install.sh --mode appimage"
+],
+"role": "Vantix messaging app. Flagged in the Privacy Center as a NETWORK app.",
+"path": "~/Applications/Communication/WhatsappG"
+},
+{
+"id": "academy",
+"n": "MyAI Training Academy",
+"i": "🎓",
+"ver": "1.2",
+"d": "Gamified, bilingual (EN/ES) AI training",
+"stack": "Single-file HTML5 app (~17 MB, media embedded)",
+"lic": "© Gustavo Salazar",
+"priv": "Runs from a local file. Progress stays in the browser.",
+"feats": [
+"Lessons with learning objectives",
+"Quizzes + XP levels",
+"Chat Simulator",
+"Agent Simulator missions",
+"Prompt analyzer + prompt duel",
+"Boss Battles",
+"Certificate of Completion",
+"Read aloud with speed control",
+"Video walkthroughs",
+"ChatGPT vs Gemini vs Grok comparison",
+"AI Engineering Masterclass",
+"English / Español, light / dark"
+],
+"launch": [
+"xdg-open MyAI_Training_Academy_v1.2.html"
+],
+"role": "Vantix learning app and the first-run 'learn the AI features' path from the Welcome wizard.",
+"path": "~/Applications/Learning/MyAI Academy",
+"file": "../apps/MyAI_Training_Academy_v1.2.html"
+}
+];
+SUITE.forEach(a=>APPS.unshift({id:a.id,n:a.n,i:a.i,cat:"My Apps",st:"suite",d:a.d,ver:a.ver}));
+const DOCK=["assistant","gsexplorer","syspilot","phonehub","gsnotes","whatsappg","academy","bootdeck","control","privacy","studio"];
+const A=id=>APPS.find(a=>a.id===id);
+const stTag=a=>a.st==="suite"?`<span class="tag local">My Apps · v${a.ver}</span>`:a.st==="live"?'<span class="tag local">works here</span>':a.st==="demo"?'<span class="tag demo">demo data</span>':'<span class="tag">planned</span>';
+
+/* ================= WINDOW MANAGER ================= */
+let zTop=100, wins={};
+function openApp(id){
+  const a=A(id); if(!a) return;
+  toggleLauncher(false);
+  if(wins[id]){ const w=wins[id]; w.classList.remove("min"); focusWin(w); return; }
+  const app=A(id), w=document.createElement("div"); w.className="win";
+  const n=Object.keys(wins).length, W=Math.min(860,innerWidth-140), H=Math.min(600,innerHeight-140);
+  w.style.cssText=`left:${Math.max(90,(innerWidth-W)/2+n*26-60)}px;top:${Math.max(50,(innerHeight-H)/2+n*22-30)}px;width:${W}px;height:${H}px`;
+  w.innerHTML=`<div class="wbar"><div class="t"><span>${app.i}</span>${esc(app.n)} ${stTag(app)}</div>
+   <button class="wbtn" data-a="min" title="Minimize">—</button><button class="wbtn" data-a="max" title="Maximize">▢</button><button class="wbtn x" data-a="close" title="Close">✕</button></div><div class="wbody"></div>`;
+  document.body.append(w); wins[id]=w; focusWin(w);
+  w.addEventListener("mousedown",()=>focusWin(w));
+  w.querySelector('[data-a="close"]').onclick=()=>closeApp(id);
+  w.querySelector('[data-a="min"]').onclick=()=>w.classList.add("min");
+  w.querySelector('[data-a="max"]').onclick=()=>toggleMax(w);
+  w.querySelector(".wbar").ondblclick=()=>toggleMax(w);
+  drag(w);
+  (RENDER[id]||RENDER._generic)(w.querySelector(".wbody"),app);
+  renderDock();
+}
+function closeApp(id){const w=wins[id];if(!w)return;w.classList.add("closing");if(w._cleanup)w._cleanup();setTimeout(()=>w.remove(),250);delete wins[id];renderDock()}
+function focusWin(w){$$(".win").forEach(x=>x.classList.remove("focus"));w.classList.add("focus");w.style.zIndex=++zTop}
+function toggleMax(w){if(w._prev){Object.assign(w.style,w._prev);w._prev=null}else{w._prev={left:w.style.left,top:w.style.top,width:w.style.width,height:w.style.height};const L=S.layout==="vantix"?84:6;Object.assign(w.style,{left:L+"px",top:"44px",width:(innerWidth-L-6)+"px",height:(innerHeight-(S.layout==="win"?120:110))+"px"})}}
+function drag(w){const bar=w.querySelector(".wbar");let sx,sy,ox,oy;
+  bar.addEventListener("mousedown",e=>{if(e.target.closest(".wbtn"))return;w.classList.add("dragging");sx=e.clientX;sy=e.clientY;ox=w.offsetLeft;oy=w.offsetTop;
+    const mv=e=>{w.style.left=ox+e.clientX-sx+"px";w.style.top=Math.max(38,oy+e.clientY-sy)+"px"};
+    const up=()=>{w.classList.remove("dragging");removeEventListener("mousemove",mv);removeEventListener("mouseup",up)};
+    addEventListener("mousemove",mv);addEventListener("mouseup",up)})}
+function rerender(id){const w=wins[id];if(w){const b=w.querySelector(".wbody");b.innerHTML="";(RENDER[id]||RENDER._generic)(b,A(id))}}
+
+/* ================= DOCK / LAUNCHER / DESKTOP ================= */
+function renderDock(){$("#dock").innerHTML=DOCK.map((id,i)=>{const a=A(id);return (i===DOCK.length-1?'<div class="sep"></div>':'')+`<button class="dk ${wins[id]?'run':''}" onclick="openApp('${id}')">${a.i}<span class="tip">${a.n}</span></button>`}).join("")+'<div class="sep"></div><button class="dk" onclick="toggleLauncher()"><span class="glogo dock"><span class="gl-in"><img class="LOGO" alt=""></span></span><span class="tip">All apps</span></button>';applyLogo()}
+function toggleLauncher(force){const L=$("#launcher");const show=force===undefined?!L.classList.contains("show"):force;L.classList.toggle("show",show);if(show){$("#lsearch").value="";renderLGrid("");setTimeout(()=>$("#lsearch").focus(),50)}}
+function renderLGrid(q){q=q.toLowerCase();const cats=["My Apps","Core","AI","Protect","System","Studio","Roadmap"];
+  $("#lgrid").innerHTML=cats.map(c=>{const list=APPS.filter(a=>a.cat===c&&(!q||(a.n+a.d).toLowerCase().includes(q)));if(!list.length)return"";
+   return `<div class="cat">${c}</div><div class="grid">`+list.map(a=>`<button class="app-tile" onclick="openApp('${a.id}')" title="${esc(a.d)}"><span class="ic">${a.i}</span><span class="nm">${a.n}</span>${a.ver?`<span class="ver" style="display:block;font-size:.7em;color:var(--muted)">v${a.ver}</span>`:""}</button>`).join("")+"</div>"}).join("")||`<p class="muted">No app matches. Press Enter to ask the assistant.</p>`}
+$("#lsearch").addEventListener("input",e=>renderLGrid(e.target.value));
+$("#lsearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const q=e.target.value.trim();const hit=APPS.find(a=>a.n.toLowerCase().includes(q.toLowerCase()));if(hit&&q)openApp(hit.id);else if(q){openApp("assistant");setTimeout(()=>askAssistant(q),400)}}});
+
+function renderDesk(){const up=Math.floor(performance.now()/60000);
+  $("#desk").innerHTML=`
+  <div class="widget"><h4>Good ${new Date().getHours()<12?"morning":new Date().getHours()<18?"afternoon":"evening"}</h4><div class="big" id="wClock" style="font-size:1.8em;white-space:nowrap"></div><div class="muted" id="wDate"></div></div>
+  <div class="widget" style="animation-delay:.08s"><h4>System</h4>
+    <div class="row"><span class="grow">CPU</span><span class="mono" id="wCpu">–</span></div>
+    <div class="row"><span class="grow">Memory</span><span class="mono">${navigator.deviceMemory?("≥"+navigator.deviceMemory+" GB"):"n/a in browser"}</span></div>
+    <div class="row"><span class="grow">Threads</span><span class="mono">${navigator.hardwareConcurrency||"?"}</span></div></div>
+  <div class="widget" style="animation-delay:.16s"><h4>Protection</h4>
+    <div class="row"><span class="grow">Security level</span><b>${S.security}</b></div>
+    <div class="row"><span class="grow">Cloud AI</span><b class="${S.cloudAI?'wa':'ok'}">${S.cloudAI?"ON":"Off"}</b></div>
+    <div class="row"><span class="grow">VPN</span><b class="${S.vpn?'ok':'muted'}">${S.vpn?"Connected":"Off"}</b></div></div>
+  <div class="widget" style="animation-delay:.2s;grid-column:span 2"><h4>My Apps</h4><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(92px,1fr))">${SUITE.map(a=>`<button class="app-tile" onclick="openApp('${a.id}')"><span class="ic">${a.i}</span><span class="nm" style="font-size:.78em">${a.n}</span></button>`).join("")}</div></div>
+  <div class="widget" style="animation-delay:.24s"><h4>Quick ask</h4><input id="qa" style="width:100%" placeholder="Ask ${BRAND}… (Enter)"></div>`;
+  $("#qa").onkeydown=e=>{if(e.key==="Enter"&&e.target.value.trim()){const q=e.target.value;e.target.value="";openApp("assistant");setTimeout(()=>askAssistant(q),400)}};
+}
+function tick(){const d=new Date();$("#clock").textContent=d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  const wc=$("#wClock");if(wc){wc.textContent=d.toLocaleTimeString();$("#wDate").textContent=d.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})}
+  const c=$("#wCpu");if(c)c.textContent=(8+Math.random()*14).toFixed(0)+"% (sim)";
+  S.reminders.forEach(r=>{if(!r.done&&Date.now()>=r.at){r.done=true;save();toast(`⏰ <b>Reminder:</b> ${esc(r.text)}`,"warn");if(S.speak)speak("Reminder. "+r.text)}});}
+
+function applyLogo(){document.documentElement.style.setProperty("--logo",`url("${LOGO}")`);$$("img.LOGO").forEach(i=>i.src=LOGO)}
+function applyPrefs(){document.body.classList.toggle("light",S.theme==="light");document.body.dataset.layout=S.layout;document.documentElement.style.setProperty("--scale",S.scale);
+  $("#secLbl").textContent=S.security;$("#secDot").className="dot "+({Relaxed:"warn",Balanced:"on",Strict:"on",Lockdown:"bad"}[S.security]);
+  $("#vpnLbl").textContent=S.vpn?"VPN on":"VPN off";$("#vpnDot").className="dot "+(S.vpn?"on":"");
+  $("#cloudLbl").textContent=S.cloudAI?"Cloud AI ON":"Cloud AI off";$("#cloudDot").className="dot "+(S.cloudAI?"warn":"on");
+  $("#lBrand").textContent=BRAND.toUpperCase();$("#brandTop").textContent=BRAND.split(" ")[0].toUpperCase();$("#bootName").textContent=BRAND.toUpperCase();document.title=`${BRAND} — Desktop Shell v${VERSION}`;renderDesk()}
+
+/* ================= HELPERS ================= */
+const kpi=(l,v,s,c="")=>`<div class="kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:""}</div>`;
+const sw=(on,fn)=>`<button class="switch ${on?'on':''}" onclick="${fn}"></button>`;
+function spark(vals,color="var(--accent)"){const max=Math.max(...vals),min=Math.min(...vals),w=300,h=60;const pts=vals.map((v,i)=>`${i/(vals.length-1)*w},${h-((v-min)/(max-min||1))*(h-8)-4}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/><polygon points="0,${h} ${pts} ${w},${h}" fill="${color}" opacity=".08"/></svg>`}
+const rnd=(n,a,b)=>Array.from({length:n},()=>a+Math.random()*(b-a));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ================= LOCAL AI (Ollama) ================= */
+async function ollamaTags(){const r=await fetch(OLLAMA+"/api/tags");if(!r.ok)throw Error(r.status);return (await r.json()).models||[]}
+async function ollamaChat(prompt,sys){
+  let model=S.model;if(model==="auto"){const m=await ollamaTags();if(!m.length)throw Error("no models");model=m[0].name}
+  const r=await fetch(OLLAMA+"/api/chat",{method:"POST",body:JSON.stringify({model,stream:false,messages:[{role:"system",content:sys||`You are the built-in assistant of ${BRAND}, a Linux desktop. Be brief and precise. Never claim to have run a command.`},{role:"user",content:prompt}]})});
+  if(!r.ok)throw Error("HTTP "+r.status);return {text:(await r.json()).message.content,model}}
+
+/* ================= RENDERERS ================= */
+const RENDER={};
+RENDER._generic=(b,a)=>{b.innerHTML=`<div class="kpis">${kpi("Status",a.st==="planned"?"Planned":"Preview",a.d,"p")}</div>
+ <div class="card"><h3>${a.i} ${a.n}</h3><p class="muted">${a.d}.</p><p class="muted" style="margin-top:8px">This module is on the roadmap. Its back end is described in the Linux layer plan.</p></div>`};
+
+/* ----- Assistant ----- */
+let undoStack=[];
+RENDER.assistant=b=>{b.innerHTML=`<div class="kpis">${kpi("Engine",'<span id="asEng">checking…</span>',"Local Ollama on this machine","g")}${kpi("Cloud AI",S.cloudAI?"ON":"Off","Off by default",S.cloudAI?"w":"g")}${kpi("Undo stack",'<span id="asUndo">'+undoStack.length+'</span>',"Every action is reversible","p")}</div>
+ <div class="chat" id="chat"><div class="msg a">Hi. I run locally. Try: <i>"free up disk space"</i>, <i>"set security to strict"</i>, <i>"remind me in 5 minutes to stretch"</i>, <i>"open vpn"</i>, or any question.</div></div>
+ <div style="display:flex;gap:8px;margin-top:12px;position:sticky;bottom:0"><input id="asIn" style="flex:1" placeholder="Ask or tell me to do something…"><button class="btn" id="asGo">Send</button><button class="btn ghost" onclick="doUndo()" title="Undo last action">↶ Undo</button></div>`;
+ const go=()=>{const v=$("#asIn",b).value.trim();if(v){$("#asIn",b).value="";askAssistant(v)}};$("#asGo",b).onclick=go;$("#asIn",b).onkeydown=e=>e.key==="Enter"&&go();
+ ollamaTags().then(m=>$("#asEng").textContent=m.length?(S.model==="auto"?m[0].name:S.model):"No models").catch(()=>$("#asEng").textContent="Offline rules");
+};
+function addMsg(t,who,html){const c=$("#chat");if(!c)return;const d=document.createElement("div");d.className="msg "+who;if(html)d.innerHTML=t;else d.textContent=t;c.append(d);c.parentElement.scrollTop=1e9;return d}
+const INTENTS=[
+ {re:/remind me in (\d+)\s*(min|minute|minutes|hour|hours|sec|seconds?)\s*(?:to\s+)?(.*)/i,plan:m=>({title:`Set reminder: "${m[3]||"reminder"}"`,steps:[`Create reminder in ${m[1]} ${m[2]}`],run(){const mult=/h/i.test(m[2])?3600e3:/s/i.test(m[2])?1e3:60e3;const r={id:Date.now(),text:m[3]||"Reminder",at:Date.now()+m[1]*mult};S.reminders.push(r);save();return()=>{S.reminders=S.reminders.filter(x=>x.id!==r.id);save()}}})},
+ {re:/(?:set )?security (?:to |level )?(relaxed|balanced|strict|lockdown)/i,plan:m=>({title:`Change security level to ${cap(m[1])}`,steps:["Snapshot current firewall/AppArmor profile","Apply "+cap(m[1])+" profile"],run(){const prev=S.security;setSecurity(cap(m[1]));return()=>setSecurity(prev)}})},
+ {re:/(dark|light) (mode|theme)/i,plan:m=>({title:`Switch to ${m[1]} theme`,steps:["Change theme"],run(){const p=S.theme;S.theme=m[1].toLowerCase();save();applyPrefs();return()=>{S.theme=p;save();applyPrefs()}}})},
+ {re:/(windows|mac|macos|vantix) layout/i,plan:m=>({title:`Switch desktop layout`,steps:["Rearrange panel and dock"],run(){const p=S.layout;S.layout={windows:"win",mac:"mac",macos:"mac",vantix:"vantix"}[m[1].toLowerCase()];save();applyPrefs();return()=>{S.layout=p;save();applyPrefs()}}})},
+ {re:/free (up )?(disk )?space|clean ?up/i,plan:()=>({title:"Free disk space",steps:["apt-get clean (≈1.2 GB, sim)","Remove old kernels except current + 1 (≈640 MB, sim)","Vacuum journal to 200 MB (≈310 MB, sim)","Clear thumbnail cache (≈90 MB, sim)"],run(){toast("Freed ≈ 2.24 GB (simulated: 1.2 + 0.64 + 0.31 + 0.09)","good");return()=>toast("Undo: cache/journal cleanups are not restorable in a real system; kernels can be reinstalled.","warn")}})},
+ {re:/(?:open|launch|start) (.+)/i,plan:m=>{const a=APPS.find(x=>x.n.toLowerCase().includes(m[1].toLowerCase().trim())||x.id===m[1].toLowerCase().trim());return a?{title:`Open ${a.n}`,steps:["Launch "+a.n],direct:true,run(){openApp(a.id);return()=>closeApp(a.id)}}:null}},
+ {re:/install (.+)/i,plan:m=>({title:`Install ${m[1]}`,steps:[`Resolve "${m[1]}" to a package (apt/flatpak)`,"Show size and source","Install with pkexec"],run(){S.installed[m[1]]=true;save();toast(`📦 ${esc(m[1])} installed (simulated)`,"good");return()=>{delete S.installed[m[1]];save()}}})},
+];
+const cap=s=>s[0].toUpperCase()+s.slice(1).toLowerCase();
+async function askAssistant(q){
+ if(!$("#chat"))openApp("assistant");addMsg(q,"u");
+ for(const it of INTENTS){const m=q.match(it.re);if(!m)continue;const p=it.plan(m);if(!p)continue;
+   if(p.direct){const u=p.run();undoStack.push(u);addMsg("Done: "+p.title,"a");updUndo();return}
+   const d=addMsg(`<b>Plan:</b> ${esc(p.title)}<div class="plan">${p.steps.map((s,i)=>`${i+1}. ${esc(s)}`).join("<br>")}</div><div style="margin-top:8px;display:flex;gap:8px"><button class="btn">Run it</button><button class="btn ghost">Cancel</button></div>`,"a",true);
+   const [ok,no]=$$("button",d);ok.onclick=()=>{const u=p.run();undoStack.push(u);ok.disabled=no.disabled=true;addMsg("✓ Done. You can undo with ↶.","a");updUndo()};no.onclick=()=>{ok.disabled=no.disabled=true;addMsg("Cancelled. Nothing changed.","a")};return}
+ const d=addMsg("…","a");
+ try{const r=await ollamaChat(q);d.textContent=r.text;S.aiMemory.unshift({t:new Date().toLocaleString(),q:q.slice(0,120)});S.aiMemory=S.aiMemory.slice(0,100);save()}
+ catch(e){d.textContent="Local model not reachable ("+e.message+"). Start Ollama and allow this page's origin (OLLAMA_ORIGINS). Built-in commands still work: reminders, security level, theme, layout, open/install apps, free disk space."}
+}
+function updUndo(){const u=$("#asUndo");if(u)u.textContent=undoStack.length}
+function doUndo(){const u=undoStack.pop();if(u){u();addMsg("↶ Last action undone.","a");updUndo()}else addMsg("Nothing to undo.","a")}
+
+/* ----- Control Center ----- */
+RENDER.control=b=>{setTimeout(applyLogo);b.innerHTML=`<div class="cols"><div>
+ <div class="card"><h3>🎨 Appearance</h3>
+  <div class="row"><span class="grow">Theme</span><div class="seg">${["dark","light"].map(t=>`<button class="${S.theme===t?'on':''}" onclick="S.theme='${t}';save();applyPrefs();rerender('control')">${cap(t)}</button>`).join("")}</div></div>
+  <div class="row"><span class="grow">Desktop layout</span><div class="seg">${[["vantix","Vantix"],["win","Windows-style"],["mac","macOS-style"]].map(([k,l])=>`<button class="${S.layout===k?'on':''}" onclick="S.layout='${k}';save();applyPrefs();rerender('control')">${l}</button>`).join("")}</div></div>
+  <div class="row"><span class="grow">App scale <span class="muted mono">${Math.round(S.scale*100)}%</span></span><input type="range" min=".9" max="1.4" step=".05" value="${S.scale}" oninput="S.scale=+this.value;save();applyPrefs()" onchange="rerender('control')"></div>
+  <p class="note" style="margin-top:10px">Theme colors are a placeholder until your ROBOTEdge / MyCryptoTrades theme is supplied. They live in one <span class="mono">:root</span> block.</p></div>
+ </div><div>
+ <div class="card"><h3>🧠 AI</h3>
+  <div class="row"><span class="grow">Model</span><select id="ccModel"><option value="auto">Auto (best for hardware)</option></select></div>
+  <div class="row"><span class="grow">Cloud AI (your own key) <span class="tag net">NETWORK</span></span>${sw(S.cloudAI,"toggleCloud()")}</div>
+  <div class="row"><span class="grow">Speak reminders aloud</span>${sw(S.speak,"S.speak=!S.speak;save();rerender('control')")}</div>
+  <div class="row"><span class="grow">Allow NETWORK features (weather, browser speech)</span>${sw(S.netFeatures,"S.netFeatures=!S.netFeatures;save();rerender('control')")}</div></div>
+ ${NATIVE?`<div class="card"><h3>🧰 System</h3><div class="chips">${[["terminal","Terminal"],["settings","System settings"],["network","Network"],["sound","Sound"],["display","Displays"],["browser","Web browser"]].map(x=>`<button class="btn ghost" onclick="native('${x[0]}')">${x[1]}</button>`).join("")}</div>
+  <div class="row" style="margin-top:8px"><span class="grow">Local AI runtime (Ollama) <span class="tag net">NETWORK to install</span></span><button class="btn" onclick="native('install-ai')">Install…</button></div>
+  <div class="row"><span class="grow">Firefox (Mozilla APT repo) <span class="tag net">NETWORK to install</span></span><button class="btn" onclick="native('install-firefox')">Install…</button></div></div>`:""}
+ <div class="card"><h3>ℹ About</h3><div style="display:flex;gap:14px;align-items:center"><span class="glogo" style="--lw:90px"><span class="gl-in"><img class="LOGO" alt=""></span></span><div class="mono muted">${BRAND} shell v${VERSION}<br>Layer plan: Debian 13 base · Ollama/llama.cpp runtime<br>Telemetry: none</div></div>
+  <div style="margin-top:10px"><button class="btn danger" onclick="if(confirm('Reset all local settings?')){localStorage.removeItem('vantix.state');location.reload()}">Reset settings</button></div></div>
+ </div></div>`;
+ ollamaTags().then(m=>{const s=$("#ccModel",b);m.forEach(x=>s.add(new Option(x.name,x.name)));s.value=S.model}).catch(()=>{});
+ $("#ccModel",b).onchange=e=>{S.model=e.target.value;save()};
+};
+function toggleCloud(){if(!S.cloudAI){const k=prompt("Cloud AI sends your prompts OFF this machine to the provider you choose.\nPaste your own API key (kept in memory only, never saved):");if(!k)return;cloudKey=k;S.cloudAI=true;logEgress("cloud provider","Cloud AI enabled by user",true);toast("Cloud AI ON. Prompts may leave this machine.","warn")}else{cloudKey=null;S.cloudAI=false;toast("Cloud AI off. Key wiped from memory.","good")}save();applyPrefs();["control","privacy"].forEach(rerender)}
+
+/* ----- Welcome ----- */
+RENDER.welcome=b=>{setTimeout(applyLogo);const steps=[["Choose your look","Pick theme and layout.","control"],["AI setup","We pick a local model for your hardware.","engines"],["Privacy","Review what the AI keeps. Cloud AI is off.","privacy"],["Protection","Choose a security level.","security"],["Get apps","Install what you need by asking.","software"],["Learn the AI features","Take the MyAI Training Academy course.","academy"]];
+ b.innerHTML=`<div style="text-align:center;padding:10px 0 18px"><span class="glogo boot" style="--lw:150px;margin-bottom:14px"><span class="gl-in"><img class="LOGO" alt=""></span></span><div class="big">Welcome to ${BRAND}</div><p class="muted">Private by default. AI on your machine.</p></div>`+steps.map((s,i)=>`<div class="card" style="animation-delay:${i*.07}s"><div class="row"><span class="big" style="font-size:1.4em;color:var(--accent)">${i+1}</span><div class="grow"><b>${s[0]}</b><div class="muted">${s[1]}</div></div><button class="btn" onclick="openApp('${s[2]}')">Open</button></div></div>`).join("")};
+
+/* ----- Doctor ----- */
+const CHECKS=[["Internet","Gateway + DNS reachable"],["Sound","PipeWire running, default sink set"],["Disk","Root FS free space"],["Updates","Package index fresh"],["Printing","CUPS running"],["Bluetooth","Controller powered"],["Graphics","Driver loaded"],["Time sync","NTP synchronized"]];
+RENDER.doctor=b=>{b.innerHTML=`<p class="note">Results are simulated in this shell. On the OS, each check runs a read-only probe (nmcli, pactl, df, apt, lpstat, bluetoothctl, glxinfo, timedatectl).</p>
+ <div class="kpis" id="dk">${kpi("Checks",CHECKS.length,"")}${kpi("Passed",'<span id="dp">–</span>',"","g")}${kpi("Issues",'<span id="di">–</span>',"","w")}</div>
+ <div class="card" id="dl"></div><button class="btn" id="dr">Run checks</button> <button class="btn ghost" id="df" disabled>Fix everything found</button>`;
+ const run=async()=>{$("#dr",b).disabled=true;const L=$("#dl",b);L.innerHTML="";let bad=[];
+  for(const [n,d] of CHECKS){const r=document.createElement("div");r.className="row";r.innerHTML=`<span class="grow"><b>${n}</b> <span class="muted">${d}</span></span><span class="mono">checking…</span>`;L.append(r);await sleep(260);
+   const fail=Math.random()<.22;if(fail)bad.push([n,r]);r.lastChild.innerHTML=fail?'<span class="wa">⚠ needs attention</span>':'<span class="ok">✓ OK</span>'}
+  $("#dp",b).textContent=CHECKS.length-bad.length;$("#di",b).textContent=bad.length;$("#dr",b).disabled=false;$("#df",b).disabled=!bad.length;
+  $("#df",b).onclick=async()=>{for(const [n,r] of bad){r.lastChild.innerHTML='<span class="muted">fixing…</span>';await sleep(400);r.lastChild.innerHTML='<span class="ok">✓ fixed</span>'}$("#di",b).textContent=0;$("#dp",b).textContent=CHECKS.length;$("#df",b).disabled=true;toast("🩺 All issues fixed (simulated)","good")}};
+ $("#dr",b).onclick=run;run()};
+
+/* ----- Security ----- */
+const SEC={Relaxed:["Firewall: allow LAN","AppArmor: complain","USB: allow all","Auto-updates: notify"],Balanced:["Firewall: deny incoming","AppArmor: enforce","USB: ask for new devices","Auto-updates: security only"],Strict:["Firewall: deny in, log out","AppArmor: enforce + extra profiles","USB: block new storage","Auto-updates: all, automatic"],Lockdown:["Firewall: deny all except VPN","AppArmor: enforce, no new apps","USB: block all","Camera/Mic: hard off"]};
+function setSecurity(l){S.secHistory.unshift(S.security);S.secHistory=S.secHistory.slice(0,10);S.security=l;save();applyPrefs();rerender("security");toast(`🛡 Security level: <b>${l}</b>`)}
+RENDER.security=b=>{b.innerHTML=`<div class="kpis">${kpi("Level",S.security,"Current profile",S.security==="Relaxed"?"w":S.security==="Lockdown"?"b":"g")}${kpi("Open ports","0","Incoming (sim)","g")}${kpi("Last change",S.secHistory[0]?"from "+S.secHistory[0]:"—","One-click undo","p")}</div>
+ <div class="card"><h3>Protection level</h3><div class="seg">${Object.keys(SEC).map(l=>`<button class="${S.security===l?'on':''}" onclick="setSecurity('${l}')">${l}</button>`).join("")}</div>
+ <button class="btn ghost" style="margin-left:10px" ${S.secHistory.length?"":"disabled"} onclick="const p=S.secHistory.shift();S.security=p;save();applyPrefs();rerender('security');toast('↶ Restored '+p)">↶ Undo</button></div>
+ <div class="card"><h3>What ${S.security} does</h3>${SEC[S.security].map(x=>`<div class="row"><span class="ok">●</span><span class="grow">${x}</span></div>`).join("")}</div>
+ <p class="note">On the OS this maps to nftables/ufw rules, AppArmor profiles, USBGuard policy and unattended-upgrades config, each snapshotted before change.</p>`};
+
+/* ----- Privacy ----- */
+let mediaOn=false;
+RENDER.privacy=b=>{b.innerHTML=`<div class="kpis">${kpi("Cloud AI",S.cloudAI?"ON":"Off",S.cloudAI?"Prompts can leave":"Nothing leaves",S.cloudAI?"w":"g")}${kpi("Mic / Camera",mediaOn?"In use":"Idle","Live indicator",mediaOn?"w":"g")}${kpi("AI memory",S.aiMemory.length+" items","Stored on this device","p")}${kpi("Egress events",S.egress.length,"Logged locally")}</div>
+ <div class="cols"><div class="card"><h3>🧠 What the AI keeps</h3><div style="max-height:200px;overflow:auto">${S.aiMemory.map(m=>`<div class="row"><span class="muted mono">${esc(m.t)}</span><span class="grow">${esc(m.q)}</span></div>`).join("")||'<p class="muted">Nothing stored.</p>'}</div>
+  <button class="btn danger" style="margin-top:10px" onclick="S.aiMemory=[];save();rerender('privacy');toast('AI memory deleted','good')">Delete all AI memory</button></div>
+ <div class="card"><h3>🌐 Network egress log</h3><div style="max-height:200px;overflow:auto">${S.egress.map(e=>`<div class="row"><span class="muted mono">${e.t}</span><span class="grow">${esc(e.what)} → ${esc(e.dest)}</span><span class="${e.allowed?'wa':'ok'}">${e.allowed?"sent":"blocked"}</span></div>`).join("")||'<p class="muted">No off-machine traffic.</p>'}</div>
+  <div class="row"><span class="grow">Cloud AI <span class="tag net">NETWORK</span></span>${sw(S.cloudAI,"toggleCloud()")}</div></div></div>
+ <div class="card"><h3>📦 My Apps network profile</h3>${SUITE.map(a=>`<div class="row"><span>${a.i}</span><span class="grow">${a.n}</span>${/NETWORK/.test(a.priv)?'<span class="tag net">uses network for some features</span>':'<span class="tag local">local only</span>'}</div>`).join("")}</div>
+ <p class="note">This shell makes no off-machine requests unless you turn on Cloud AI or NETWORK features. Ollama calls go to localhost only.</p>`};
+
+/* ----- VPN ----- */
+RENDER.vpn=b=>{b.innerHTML=`<p class="note">Simulated. On the OS this drives WireGuard via NetworkManager; kill switch is an nftables rule dropping non-tunnel traffic. You bring your own provider config. No provider is bundled.</p>
+ <div class="kpis">${kpi("Status",S.vpn?"Connected":"Off","",S.vpn?"g":"")}${kpi("Kill switch",S.killSwitch?"On":"Off","",S.killSwitch?"g":"w")}${kpi("Profile",'<span class="mono">wg0.conf</span>',"Imported")}</div>
+ <div class="card"><div class="row"><span class="grow"><b>Connect</b></span>${sw(S.vpn,"S.vpn=!S.vpn;save();applyPrefs();rerender('vpn')")}</div>
+ <div class="row"><span class="grow">Kill switch</span>${sw(S.killSwitch,"S.killSwitch=!S.killSwitch;save();rerender('vpn')")}</div>
+ <div class="row"><span class="grow">Import WireGuard config</span><input type="file" accept=".conf" onchange="toast('Config read locally: '+this.files[0].name)"></div></div>
+ <div class="card"><h3>Leak test</h3><div id="lk" class="mono muted">Not run.</div><button class="btn" style="margin-top:8px" onclick="leak()">Run leak test</button></div>`};
+async function leak(){const o=$("#lk");o.innerHTML="";for(const t of ["DNS queries via tunnel","IPv6 disabled outside tunnel","WebRTC local IP hidden"]){await sleep(450);o.innerHTML+=(S.vpn?`<span class="ok">✓</span> ${t}`:`<span class="er">✕</span> ${t} (VPN off)`)+"<br>"}}
+
+/* ----- Remote help ----- */
+let rhTimer=null;
+RENDER.remote=b=>{b.innerHTML=`<p class="note">Simulated. On the OS: RustDesk or WayVNC with a one-time code, an approval prompt, view-only by default, and a systemd timer that ends access after 60 minutes.</p>
+ <div class="kpis">${kpi("Session",'<span id="rhS">Off</span>',"")}${kpi("Code",'<span id="rhC" class="mono">——</span>',"Single use")}${kpi("Auto-off",'<span id="rhT">60:00</span>',"Hard limit","w")}</div>
+ <button class="btn" onclick="rhStart()">Create one-time code</button> <button class="btn danger" onclick="rhStop()">End now</button>`;
+ wins.remote._cleanup=rhStop};
+function rhStart(){rhStop();const c=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x%10).join("");$("#rhC").textContent=c.slice(0,3)+"-"+c.slice(3);$("#rhS").textContent="Waiting for your approval";let s=3600;
+ setTimeout(()=>{if($("#rhS")&&confirm("A helper wants to view your screen using code "+c+". Allow (view only)?")){$("#rhS").textContent="Active (view only)";toast("🤝 Remote help active. Auto-off in 60 min.","warn")}else rhStop()},2500);
+ rhTimer=setInterval(()=>{s--;const t=$("#rhT");if(t)t.textContent=String(s/60|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0");if(s<=0)rhStop()},1000)}
+function rhStop(){clearInterval(rhTimer);rhTimer=null;if($("#rhS")){$("#rhS").textContent="Off";$("#rhC").textContent="——";$("#rhT").textContent="60:00"}}
+
+/* ----- Drive rescue ----- */
+RENDER.rescue=b=>{b.innerHTML=`<p class="note">Simulated. On the OS: SMART check via smartctl, then GNU ddrescue to an image, then file copy from the image (never writes to the failing drive).</p>
+ <div class="kpis">${kpi("Source","/dev/sdb","SMART: 48 reallocated sectors (sim)","b")}${kpi("Target","/home/rescue","812 GB free (sim)","g")}${kpi("Recovered",'<span id="rc">0%</span>',"")}</div>
+ <div class="bar"><i id="rcb" style="width:0"></i></div><br><button class="btn" onclick="(async()=>{for(let p=0;p<=100;p+=4){await sleep(120);$('#rc').textContent=p+'%';$('#rcb').style.width=p+'%'}toast('🛟 Copy complete. 3 unreadable blocks skipped (sim).','good')})()">Start rescue</button>`};
+
+/* ----- Files / Writer ----- */
+let docs=[];
+RENDER.files=b=>{b.innerHTML=`<p class="note">Works here on files you pick. Files are read in this page only, never uploaded. On the OS this becomes a local index (embeddings in SQLite) over folders you choose.</p>
+ <div class="row"><input type="file" multiple id="fp" accept=".txt,.md,.csv,.json,.log,.html,.cs,.py,.js"><span class="muted grow">${docs.length} files loaded</span></div>
+ <div style="display:flex;gap:8px;margin:12px 0"><input id="fq" style="flex:1" placeholder="Describe the file or ask a question…"><button class="btn" id="fgo">Search</button></div><div id="fr"></div>`;
+ $("#fp",b).onchange=async e=>{for(const f of e.target.files)docs.push({name:f.name,text:await f.text()});rerender("files")};
+ const go=async()=>{const q=$("#fq",b).value.toLowerCase().split(/\W+/).filter(w=>w.length>2);const R=$("#fr",b);
+  const hits=docs.map(d=>{const t=d.text.toLowerCase();let s=0;q.forEach(w=>{s+=(t.split(w).length-1)+(d.name.toLowerCase().includes(w)?5:0)});return{d,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,5);
+  R.innerHTML=hits.map(h=>{const i=h.d.text.toLowerCase().indexOf(q.find(w=>h.d.text.toLowerCase().includes(w))||"");return`<div class="card"><h3>📄 ${esc(h.d.name)} <span class="tag">score ${h.s}</span></h3><div class="mono muted">…${esc(h.d.text.slice(Math.max(0,i-80),i+160))}…</div></div>`}).join("")||'<p class="muted">No match. Load files first.</p>';
+  if(hits.length){try{const ctx=hits.slice(0,3).map(h=>`[${h.d.name}]\n${h.d.text.slice(0,2500)}`).join("\n\n");const r=await ollamaChat(`Answer using ONLY these files and cite file names in brackets.\n\n${ctx}\n\nQuestion: ${$("#fq",b).value}`);R.insertAdjacentHTML("afterbegin",`<div class="card"><h3>✦ Answer <span class="tag local">${esc(r.model)}</span></h3><div style="white-space:pre-wrap;user-select:text">${esc(r.text)}</div></div>`)}catch{}}};
+ $("#fgo",b).onclick=go;$("#fq",b).onkeydown=e=>e.key==="Enter"&&go()};
+RENDER.writer=b=>{b.innerHTML=`<div class="row"><select id="wt"><option>Email</option><option>Report</option><option>Summary</option><option>Cover letter</option></select><input id="wp" style="flex:1" placeholder="What should I write?"><button class="btn" id="wg">Draft</button></div>
+ <p class="muted" style="margin:6px 0">${docs.length?`Will cite from ${docs.length} file(s) loaded in Ask Your Files.`:"Tip: load files in Ask Your Files to get citations."}</p><textarea id="wo" rows="16" placeholder="Draft appears here. Edit freely."></textarea>`;
+ $("#wg",b).onclick=async()=>{const o=$("#wo",b);o.value="Drafting locally…";try{const ctx=docs.slice(0,3).map(d=>`[${d.name}]\n${d.text.slice(0,2000)}`).join("\n\n");const r=await ollamaChat(`Write a ${$("#wt",b).value}: ${$("#wp",b).value}\n${ctx?"Use and cite [filename] from:\n"+ctx:""}`);o.value=r.text}catch(e){o.value="Local model unavailable ("+e.message+")."}}};
+
+/* ----- Code Helper ----- */
+RENDER.code=b=>{b.innerHTML=`<div class="cols"><div><h3 style="margin-bottom:6px">Your code</h3><textarea id="ci" rows="14" placeholder="Paste code…"></textarea></div><div><h3 style="margin-bottom:6px">Proposed change <span class="tag">review before apply</span></h3><textarea id="co" rows="14" readonly></textarea></div></div>
+ <div class="row"><input id="cq" style="flex:1" placeholder="What should change? e.g. add null checks"><button class="btn" id="cg">Propose</button><button class="btn ghost" id="ca" disabled>Apply</button><button class="btn ghost" id="cu" disabled>↶ Undo</button></div>`;
+ let prev=null;$("#cg",b).onclick=async()=>{$("#co",b).value="Thinking locally…";try{const r=await ollamaChat(`Rewrite this code to: ${$("#cq",b).value}\nReturn only the full code.\n\n${$("#ci",b).value}`,"You are a careful senior engineer. Output only code.");$("#co",b).value=r.text.replace(/^```\w*\n?|```$/g,"");$("#ca",b).disabled=false}catch(e){$("#co",b).value="Local model unavailable ("+e.message+")."}};
+ $("#ca",b).onclick=()=>{prev=$("#ci",b).value;$("#ci",b).value=$("#co",b).value;$("#cu",b).disabled=false;$("#ca",b).disabled=true;toast("Applied. Undo available.")};$("#cu",b).onclick=()=>{$("#ci",b).value=prev;$("#cu",b).disabled=true;toast("Reverted.")}};
+
+/* ----- Voice / Read aloud ----- */
+function speak(t){if(!window.speechSynthesis){toast("Speech is not available in this engine yet (Piper TTS planned).","warn");return {}}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=speechSynthesis.getVoices().find(v=>v.localService);if(v)u.voice=v;speechSynthesis.speak(u);return u}
+RENDER.voice=b=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;b.innerHTML=`
+ <div class="card"><h3>🔊 Read Aloud <span class="tag local">local voices preferred</span></h3><textarea id="ra" rows="5" placeholder="Paste text…"></textarea><div id="cap" class="mono" style="margin:8px 0;min-height:1.4em;color:var(--accent)"></div><button class="btn" id="rg">Read</button> <button class="btn ghost" onclick="window.speechSynthesis&&speechSynthesis.cancel()">Stop</button></div>
+ <div class="card"><h3>🎙 Dictation / Voice question <span class="tag net">NETWORK in browser</span></h3>
+ <p class="note">Browser speech recognition (Chrome) sends audio to the browser vendor. It stays disabled unless NETWORK features are on in Control Center. On the OS this is replaced by local Whisper (whisper.cpp) and openWakeWord for the wake word.</p>
+ <button class="btn" id="dg" ${SR&&S.netFeatures?"":"disabled"}>Start dictation</button><textarea id="dt" rows="4" style="margin-top:8px"></textarea></div>`;
+ $("#rg",b).onclick=()=>{const t=$("#ra",b).value;if(!t)return;const u=speak(t);u.onboundary=e=>{$("#cap",b).textContent=t.slice(e.charIndex,e.charIndex+60)}};
+ $("#dg",b).onclick=()=>{logEgress("browser speech service","dictation audio",true);const r=new SR();r.continuous=true;r.interimResults=false;r.onresult=e=>{$("#dt",b).value+=[...e.results].slice(e.resultIndex).map(x=>x[0].transcript).join(" ")+" "};r.start();mediaOn=true;$("#micDot").className="dot warn";r.onend=()=>{mediaOn=false;$("#micDot").className="dot"}}};
+
+/* ----- Text helper ----- */
+RENDER.text=b=>{b.innerHTML=`<textarea id="tx" rows="7" placeholder="Paste or select text…"></textarea><div class="row">${["Explain","Summarize","Translate to Spanish","Translate to English","Fix grammar"].map(a=>`<button class="btn ghost" data-a="${a}">${a}</button>`).join("")}</div><div class="card" id="to" style="white-space:pre-wrap;user-select:text"><span class="muted">Result appears here.</span></div>`;
+ $$("[data-a]",b).forEach(x=>x.onclick=async()=>{const o=$("#to",b);o.textContent="Working locally…";try{o.textContent=(await ollamaChat(`${x.dataset.a} the following text:\n\n${$("#tx",b).value}`)).text}catch(e){o.textContent="Local model unavailable ("+e.message+")."}})};
+
+/* ----- Screen ----- */
+RENDER.screen=b=>{b.innerHTML=`<p class="note">On the OS: captures the screen via xdg-desktop-portal (you approve each capture), then a local vision model (e.g. LLaVA or Qwen-VL in Ollama) describes it. Nothing is uploaded.</p>
+ <div class="card"><h3>Try it with an image</h3><input type="file" accept="image/*" id="si"><div id="so" style="margin-top:10px" class="muted"></div></div>`;
+ $("#si",b).onchange=async e=>{const f=e.target.files[0];const o=$("#so",b);const data=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(",")[1]);fr.readAsDataURL(f)});o.textContent="Looking (local vision model)…";
+  try{const m=(await ollamaTags()).find(x=>/llava|vision|qwen.*vl|moondream|gemma3/i.test(x.name));if(!m)throw Error("no vision model installed (try: ollama pull llava)");
+   const r=await fetch(OLLAMA+"/api/generate",{method:"POST",body:JSON.stringify({model:m.name,prompt:"Describe what is on this screen in plain language.",images:[data],stream:false})});o.textContent=(await r.json()).response}catch(err){o.textContent=err.message}}};
+
+/* ----- Engines / AI setup ----- */
+RENDER.engines=b=>{let gpu="unknown";try{const gl=document.createElement("canvas").getContext("webgl");const x=gl.getExtension("WEBGL_debug_renderer_info");gpu=gl.getParameter(x.UNMASKED_RENDERER_WEBGL)}catch{}
+ const vendor=/nvidia/i.test(gpu)?"NVIDIA":/amd|radeon/i.test(gpu)?"AMD":/intel/i.test(gpu)?"Intel":"Unknown";const mem=navigator.deviceMemory||0;
+ const rec=vendor==="NVIDIA"?"qwen2.5:14b or llama3.1:8b (CUDA)":vendor==="AMD"?"llama3.1:8b (ROCm/Vulkan)":"llama3.2:3b (CPU)";
+ b.innerHTML=`<div class="kpis">${kpi("GPU vendor",vendor,"From WebGL renderer",vendor==="NVIDIA"||vendor==="AMD"?"g":"w")}${kpi("CPU threads",navigator.hardwareConcurrency||"?","")}${kpi("Memory hint",mem?("≥"+mem+" GB"):"n/a","Browser caps this value")}${kpi("Suggested model",'<span style="font-size:.6em">'+rec+'</span>',"Heuristic","p")}</div>
+ <div class="card"><h3>Renderer string</h3><div class="mono muted">${esc(gpu)}</div></div>
+ <div class="card"><h3>Per-app engine check <span class="tag demo">demo</span></h3>${["Assistant","Image Creator","Music Studio","Voice Studio","Image → Video"].map(a=>`<div class="row"><span class="grow">${a}</span><span class="${vendor==="NVIDIA"||vendor==="AMD"?"ok":"wa"}">${vendor==="NVIDIA"?"CUDA":vendor==="AMD"?"ROCm":"CPU fallback"}</span></div>`).join("")}</div>
+ <p class="note">On the OS this reads lspci, nvidia-smi / rocminfo and /proc/meminfo, so values are exact. In a browser, memory and GPU are approximate.</p>`};
+
+/* ----- App Bridge ----- */
+RENDER.bridge=b=>{b.innerHTML=`<p class="note">Design: a headless Windows VM (KVM/QEMU) with your own Windows license, apps published as individual windows over RDP RemoteApp (FreeRDP), VM suspends when idle. Same approach as the open-source WinApps project. No Windows image or license is bundled.</p>
+ <div class="kpis">${kpi("VM","Suspended","Wakes on launch","p")}${kpi("RAM reserved","4 GB","Configurable")}${kpi("Apps published","3","")}</div>
+ <div class="card"><h3>Published apps</h3>${["Microsoft Excel","NinjaTrader 8","Notepad++"].map(a=>`<div class="row"><span class="grow">🪟 ${a}</span><button class="btn ghost" onclick="toast('Would launch ${a} via RemoteApp (demo)')">Launch</button></div>`).join("")}</div>`};
+
+/* ----- Software ----- */
+const CATALOG=[["Firefox","Browser",95],["LibreOffice","Office",410],["GIMP","Graphics",280],["OBS Studio","Video",190],["VS Code","Development",350],["Steam","Gaming",120],["VLC","Media",60],["Thunderbird","Mail",220],["Docker","Development",380],["Kdenlive","Video",240]];
+RENDER.software=b=>{const inst=Object.keys(S.installed);b.innerHTML=`<div class="kpis">${kpi("Installed",inst.length,"via this shell (sim)","g")}${kpi("Disk used by apps",CATALOG.filter(c=>S.installed[c[0]]).reduce((a,c)=>a+c[2],0)+" MB","Sum of installed sizes")}</div>
+ <div style="display:flex;gap:8px;margin-bottom:12px"><input id="sq" style="flex:1" placeholder='Ask: "something to edit videos"'><button class="btn" id="sg">Find</button></div>
+ <div class="card" id="sl"></div>`;const list=q=>{const k=q.toLowerCase();$("#sl",b).innerHTML=CATALOG.filter(c=>!k||(c[0]+c[1]).toLowerCase().includes(k)||(k.includes("video")&&c[1]==="Video")||(k.includes("code")&&c[1]==="Development")).map(c=>`<div class="row"><span class="grow"><b>${c[0]}</b> <span class="muted">${c[1]} · ${c[2]} MB</span></span>${S.installed[c[0]]?`<button class="btn danger" onclick="delete S.installed['${c[0]}'];save();rerender('software');toast('Removed ${c[0]}, freed ${c[2]} MB')">Remove</button>`:`<button class="btn" onclick="S.installed['${c[0]}']=true;save();rerender('software');toast('Installed ${c[0]} (sim)','good')">Install</button>`}</div>`).join("")};
+ list("");$("#sg",b).onclick=()=>list($("#sq",b).value);$("#sq",b).onkeydown=e=>e.key==="Enter"&&list(e.target.value)};
+
+/* ----- Updates ----- */
+RENDER.updates=b=>{b.innerHTML=`<div class="kpis">${kpi("Channel","Stable","Signed (apt + GPG)","g")}${kpi("Installed","v"+VERSION,"")}${kpi("Available",'<span id="uv">—</span>',"")}</div><div class="bar"><i id="ub" style="width:0"></i></div><br><button class="btn" onclick="(async()=>{$('#uv').textContent='checking…';await sleep(900);$('#uv').textContent='up to date';toast('No updates (demo: no update server configured)')})()">Check now</button>
+ <p class="note" style="margin-top:12px">Demo. On the OS: your own signed apt repo for ${BRAND} packages plus Debian security updates. Checking contacts your repo, which is a NETWORK action and will be logged.</p>`};
+
+/* ----- Clock & reminders ----- */
+let tmr=null;
+RENDER.clock=b=>{b.innerHTML=`<div class="kpis">${kpi("Now",'<span id="cn"></span>',"")}${kpi("Timer",'<span id="ct">00:00</span>',"","p")}${kpi("Reminders",S.reminders.filter(r=>!r.done).length,"Pending","w")}</div>
+ <div class="cols"><div class="card"><h3>⏱ Timer</h3><div class="row"><input id="tm" type="number" value="5" min="1" style="width:80px"> min <button class="btn" id="ts">Start</button><button class="btn ghost" onclick="clearInterval(tmr);$('#ct').textContent='00:00'">Stop</button></div></div>
+ <div class="card"><h3>🔔 New reminder</h3><div class="row"><input id="rt" placeholder="What" style="flex:1"><input id="rw" type="datetime-local"><button class="btn" id="ra2">Add</button></div></div></div>
+ <div class="card"><h3>Upcoming</h3>${S.reminders.filter(r=>!r.done).map(r=>`<div class="row"><span class="grow">${esc(r.text)}</span><span class="mono muted">${new Date(r.at).toLocaleString()}</span><button class="wbtn x" onclick="S.reminders=S.reminders.filter(x=>x.id!==${r.id});save();rerender('clock')">✕</button></div>`).join("")||'<p class="muted">None.</p>'}</div>
+ <p class="note">Weather needs the internet, so it is off unless you enable NETWORK features and set a provider.</p>`;
+ const ci=setInterval(()=>{const n=$("#cn");if(n)n.textContent=new Date().toLocaleTimeString()},1000);wins.clock._cleanup=()=>clearInterval(ci);
+ $("#ts",b).onclick=()=>{clearInterval(tmr);let s=$("#tm",b).value*60;tmr=setInterval(()=>{s--;const t=$("#ct");if(t)t.textContent=String(s/60|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0");if(s<=0){clearInterval(tmr);toast("⏱ Timer done","warn");if(S.speak)speak("Timer done")}},1000)};
+ $("#ra2",b).onclick=()=>{const at=new Date($("#rw",b).value).getTime();if(!at||!$("#rt",b).value)return toast("Enter text and time","warn");S.reminders.push({id:Date.now(),text:$("#rt",b).value,at});save();rerender("clock")}};
+
+/* ----- Monitor ----- */
+RENDER.monitor=b=>{const draw=()=>{b.innerHTML=`<p class="note">Simulated series. On the OS: reads /proc and sysfs.</p><div class="kpis">${kpi("CPU",(10+Math.random()*20).toFixed(0)+"%","")}${kpi("RAM","9.4 / 32 GB","29%","g")}${kpi("Disk","412 / 1000 GB","41%")}${kpi("Net ↓","1.2 MB/s","","p")}</div>
+ <div class="cols"><div class="card"><h3>CPU</h3>${spark(rnd(40,5,40))}</div><div class="card"><h3>Network</h3>${spark(rnd(40,0,10),"var(--accent2)")}</div></div>`};draw();const i=setInterval(draw,2000);wins.monitor._cleanup=()=>clearInterval(i)};
+
+/* ----- Terminal assistant ----- */
+const CMDS=[[/disk|space|storage/,"df -h","Show disk usage per filesystem, human-readable"],[/memory|ram/,"free -h","Show memory usage"],[/process|cpu|slow/,"top -o %CPU","List processes by CPU use"],[/ip|network|address/,"ip -br addr","Show network interfaces and IPs"],[/update|upgrade/,"sudo apt update && sudo apt upgrade","Refresh package lists, then upgrade (asks before changing)"],[/port|listen/,"ss -tulpn","List listening ports and owning processes"],[/log|error/,"journalctl -p err -b","Errors since last boot"],[/gpu|nvidia/,"nvidia-smi","NVIDIA GPU status"],[/find|large file/,"du -ah ~ | sort -rh | head -20","20 largest files/folders in home"]];
+RENDER.term=b=>{b.innerHTML=`<p class="note">Suggestions only. This shell never executes commands. On the OS, commands run in a real terminal after you confirm, with a dry-run preview where possible.</p>
+ <div style="display:flex;gap:8px"><input id="tq" style="flex:1" placeholder="Plain English, e.g. what's using my disk?"><button class="btn" id="tg">Translate</button></div><div id="to2" style="margin-top:12px"></div>`;
+ const go=async()=>{const q=$("#tq",b).value.toLowerCase();const o=$("#to2",b);const hit=CMDS.find(c=>c[0].test(q));
+  if(hit){o.innerHTML=`<div class="card"><h3>❯ <span class="mono">${esc(hit[1])}</span></h3><p class="muted">${hit[2]}</p><button class="btn ghost" onclick="navigator.clipboard.writeText('${hit[1].replace(/'/g,"\\'")}');toast('Copied')">Copy</button></div>`;return}
+  o.innerHTML='<p class="muted">Asking local model…</p>';try{o.innerHTML=`<div class="card mono" style="white-space:pre-wrap;user-select:text">${esc((await ollamaChat("Give one safe Linux (Debian) command for: "+q+". Then one line explaining it. Warn if destructive.")).text)}</div>`}catch(e){o.innerHTML='<p class="muted">No built-in match and local model unavailable.</p>'}};
+ $("#tg",b).onclick=go;$("#tq",b).onkeydown=e=>e.key==="Enter"&&go()};
+
+/* ================= MY APPS (Gus Salazar suite) ================= */
+const MYK=id=>"vantix.suite."+id;
+function suiteRender(b,id){const a=SUITE.find(x=>x.id===id);const custom=localStorage.getItem(MYK(id))||"";
+ b.innerHTML=`<div class="hero"><div class="hic">${a.i}</div><div style="flex:1"><h2>${esc(a.n)} <span class="tag local">v${a.ver}</span></h2><div class="muted">${esc(a.d)}</div><div class="by">By Gustavo Salazar · ${esc(a.lic)}</div></div>
+  <div style="display:flex;flex-direction:column;gap:6px">${NATIVE?`<button class="btn" onclick="native('${a.id}')">🚀 Launch</button>`:""}${a.file||a.url?`<button class="btn ${NATIVE?"ghost":""}" id="suOpen">▶ Open here</button>`:""}<button class="btn ghost" id="suInfo">ⓘ Details</button></div></div>
+ <div id="suBody"></div>`;
+ const info=()=>{$("#suBody",b).innerHTML=`<div class="kpis">${kpi("Version","v"+a.ver,"Latest found on your PC","g")}${kpi("Features",a.feats.length,"Listed from its README / source","p")}${kpi("Privacy",/NETWORK/.test(a.priv)?"Mixed":"Local",/NETWORK/.test(a.priv)?"Some features use the network":"No off-machine traffic",/NETWORK/.test(a.priv)?"w":"g")}</div>
+  <div class="card"><h3>✦ Features</h3><div class="chips">${a.feats.map((f,i)=>`<span class="chip" style="animation-delay:${i*.03}s">${esc(f)}</span>`).join("")}</div></div>
+  <div class="cols"><div class="card"><h3>🛡 Privacy</h3><p class="muted">${esc(a.priv).replace("NETWORK",'<span class="tag net">NETWORK</span>')}</p></div>
+  <div class="card"><h3>🧩 Role in ${BRAND}</h3><p class="muted">${esc(a.role)}</p></div></div>
+  <div class="card"><h3>❯ Launch on the OS</h3>${a.launch.map(c=>`<div class="cmd"><span>${esc(c)}</span><button class="btn ghost" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(c))});toast('Copied')">Copy</button></div>`).join("")}
+  <p class="muted" style="margin-top:6px">Stack: ${esc(a.stack)}<br>Source on your PC: <span class="mono">${esc(a.path)}</span></p>
+  <p class="note" style="margin-top:10px">${NATIVE?`Installed on this system. 🚀 Launch runs it directly.`:`A web page cannot start programs. On ${BRAND} the 🚀 Launch button runs it. Here, copy the command to a terminal.`}</p></div>`};
+ const open=()=>{const target=custom||a.url||a.file;$("#suBody",b).innerHTML=`<div class="row"><input id="suPath" class="mono" style="flex:1" value="${esc(target)}"><button class="btn ghost" id="suGo">Load</button></div>
+  <p class="muted" style="margin:6px 0">${a.url?"Start the app first (see Details), then Load.":"Put the app file next to this shell in an apps/ folder, or type its full path / URL."}</p>
+  <div style="height:calc(100% - 90px);min-height:380px"><iframe class="appframe" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals" src="${esc(target)}"></iframe></div>`;
+  $("#suGo",b).onclick=()=>{const v=$("#suPath",b).value.trim();localStorage.setItem(MYK(id),v);$("iframe",b).src=v}};
+ info();$("#suInfo",b).onclick=info;const o=$("#suOpen",b);if(o)o.onclick=open}
+SUITE.forEach(a=>RENDER[a.id]=b=>suiteRender(b,a.id));
+
+/* ================= STUDIO ================= */
+RENDER.studio=b=>{const prem=APPS.filter(a=>a.cat==="Studio"&&a.id!=="studio");
+ b.innerHTML=`<div class="kpis">${kpi("Edition","Full","All apps included, no license key","g")}${kpi("Studio apps",prem.length,"")}${kpi("Engine","Local","Runs on this PC","p")}</div>
+ <div class="grid">${prem.map((a,i)=>`<button class="app-tile card" style="animation-delay:${i*.04}s" onclick="openApp('${a.id}')"><span class="ic">${a.i}</span><span class="nm"><b>${a.n}</b></span><div class="muted" style="font-size:.75em;margin-top:4px">${a.d}</div></button>`).join("")}</div>`};
+function studioPanel(b,a,kp,body){b.innerHTML=`<p class="note">${a.n}: UI preview with demo data. The local generation back end is listed in the Linux layer plan.</p><div class="kpis">${kp}</div>${body}`}
+RENDER.mail=(b,a)=>studioPanel(b,a,kpi("Inbox","42","12 unread","p")+kpi("Drafts by AI","5","Awaiting review","w")+kpi("Mode","Review","Per account","g"),
+ `<div class="card"><h3>Accounts</h3>${["Personal (IMAP)","Business (M365)"].map(x=>`<div class="row"><span class="grow">${x}</span><select><option>Review before send</option><option>Auto-send</option></select></div>`).join("")}</div>
+  <div class="card"><h3>Summaries</h3>${[["Vendor","Invoice #2231 due Friday. Amount and terms unchanged."],["Team","Asks to move Thursday meeting to 2 PM."]].map(x=>`<div class="row"><b>${x[0]}</b><span class="grow muted">${x[1]}</span><button class="btn ghost">Draft reply</button></div>`).join("")}</div>`);
+RENDER.vconv=(b,a)=>studioPanel(b,a,kpi("Speakers","2","US + UK voices")+kpi("Length","1:42","")+kpi("Export","WAV + SRT","","g"),
+ `<div class="card"><h3>Script</h3>${[["A (US)","Welcome back to the show."],["B (UK)","Glad to be here."]].map(x=>`<div class="row"><span class="tag">${x[0]}</span><input class="grow" value="${x[1]}"><span class="muted">pause</span><input type="number" value="0.4" step=".1" style="width:70px"></div>`).join("")}<button class="btn" style="margin-top:8px">Render (local TTS)</button></div>`);
+const gen=(label)=>`<div class="card"><h3>Prompt</h3><textarea rows="3" placeholder="Describe the ${label}…"></textarea><div class="row"><button class="btn" onclick="this.nextElementSibling.style.width='100%'">Generate</button><div class="bar grow"><i style="width:0"></i></div></div></div>`;
+RENDER.image=(b,a)=>studioPanel(b,a,kpi("Engine","SDXL / FLUX","Local, GPU")+kpi("Queue","0","")+kpi("VRAM need","8–12 GB","","w"),gen("image"));
+RENDER.i2v=(b,a)=>studioPanel(b,a,kpi("Engine","Img→Video","Local, GPU")+kpi("Effects","12","Overlays + AI FX")+kpi("VRAM need","12 GB+","","w"),gen("motion"));
+RENDER.music=(b,a)=>studioPanel(b,a,kpi("Engine","Local music model","Vocals + instrumental")+kpi("Songs","0","")+kpi("Lyrics AI","On","","g"),gen("song (genre, mood, lyrics theme)"));
+RENDER.persona=(b,a)=>studioPanel(b,a,kpi("Characters","3","")+kpi("Voices","6","")+kpi("Talking video","Local","","g"),gen("character"));
+RENDER.performer=(b,a)=>studioPanel(b,a,kpi("Performers","1","")+kpi("Album covers","0","")+kpi("Engine","Local","","g"),gen("performer or album cover"));
+RENDER.idcard=(b,a)=>studioPanel(b,a,kpi("Template","CR80","85.6×54 mm")+kpi("Printer","CUPS","Any PVC-capable")+kpi("Records","0",""),
+ `<div class="cols"><div class="card"><h3>Fields</h3><input placeholder="Name" style="width:100%;margin-bottom:6px"><input placeholder="ID number" style="width:100%;margin-bottom:6px"><input type="file" accept="image/*"></div>
+  <div class="card" style="display:grid;place-items:center"><div style="width:256px;height:162px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));padding:14px;color:#04121a"><b>${BRAND.toUpperCase()}</b><div style="margin-top:40px;font-weight:700">FULL NAME</div><div class="mono">ID 000000</div></div></div></div>`);
+RENDER.vm=(b,a)=>studioPanel(b,a,kpi("VMs","2","")+kpi("Running","1","","g")+kpi("Snapshots","5","","p"),
+ `<div class="card"><h3>Machines</h3>${[["Win11-Bridge","Running","4 vCPU · 8 GB"],["Ubuntu-Test","Off","2 vCPU · 4 GB"]].map(v=>`<div class="row"><span class="grow"><b>${v[0]}</b> <span class="muted">${v[2]}</span></span><span class="${v[1]==="Running"?"ok":"muted"}">${v[1]}</span><button class="btn ghost">Snapshot</button><button class="btn ghost">Revert</button></div>`).join("")}</div><p class="muted">Back end: libvirt + QEMU/KVM, VirtIO, SPICE.</p>`);
+let rec=null,chunks=[],takes=[];
+RENDER.recorder=(b,a)=>{b.innerHTML=`<div class="kpis">${kpi("Status",'<span id="rs">Idle</span>',"")}${kpi("Takes",takes.length,"This session","p")}${kpi("Format","WebM/Opus","Browser; OS adds WAV/MP3/FLAC")}</div>
+ <button class="btn" id="rb">⏺ Record mic</button> <button class="btn ghost" id="rx" disabled>■ Stop</button><div class="card" style="margin-top:12px">${takes.map((t,i)=>`<div class="row"><span class="grow">Take ${i+1} · ${t.at}</span><audio controls src="${t.url}"></audio><a class="btn ghost" download="take${i+1}.webm" href="${t.url}">Export</a></div>`).join("")||'<p class="muted">No recordings.</p>'}</div>`;
+ $("#rb",b).onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});rec=new MediaRecorder(s);chunks=[];rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>{s.getTracks().forEach(t=>t.stop());mediaOn=false;$("#micDot").className="dot";takes.push({at:new Date().toLocaleTimeString(),url:URL.createObjectURL(new Blob(chunks,{type:"audio/webm"}))});rerender("recorder")};rec.start();mediaOn=true;$("#micDot").className="dot warn";$("#rs",b).textContent="Recording…";$("#rb",b).disabled=true;$("#rx",b).disabled=false}catch(e){toast("Mic unavailable: "+esc(e.message),"bad")}};
+ $("#rx",b).onclick=()=>rec&&rec.stop()};
+RENDER.models=b=>{b.innerHTML=`<div class="kpis">${kpi("Runtime",'<span id="mo">checking…</span>',"Ollama on localhost","g")}${kpi("Models",'<span id="mc">—</span>',"")}${kpi("Disk",'<span id="md">—</span>',"Sum of model sizes","p")}</div><div class="card" id="ml"></div>
+ <div class="row"><input id="mp" placeholder="model to pull, e.g. llama3.2:3b" style="flex:1"><button class="btn" id="mpb">Pull</button></div><p class="note">Pull downloads from the Ollama registry: a NETWORK action you start. It is logged in the Privacy Center.</p>`;
+ ollamaTags().then(m=>{$("#mo",b).textContent="Online";$("#mc",b).textContent=m.length;const gb=m.reduce((a,x)=>a+x.size,0)/1e9;$("#md",b).textContent=gb.toFixed(1)+" GB";
+  $("#ml",b).innerHTML=m.map(x=>`<div class="row"><span class="grow"><b>${esc(x.name)}</b> <span class="muted">${x.details?.parameter_size||""} ${x.details?.quantization_level||""}</span></span><span class="mono">${(x.size/1e9).toFixed(2)} GB</span><button class="btn ghost" onclick="S.model='${esc(x.name)}';save();toast('Default model: ${esc(x.name)}')">Use</button></div>`).join("")||'<p class="muted">No models.</p>'})
+  .catch(()=>{$("#mo",b).textContent="Offline";$("#ml",b).innerHTML='<p class="muted">Ollama not reachable at localhost:11434, or this page origin is not allowed (set OLLAMA_ORIGINS).</p>'});
+ $("#mpb",b).onclick=async()=>{const n=$("#mp",b).value.trim();if(!n)return;logEgress("registry.ollama.ai","pull "+n,true);toast("Pulling "+esc(n)+"…");try{const r=await fetch(OLLAMA+"/api/pull",{method:"POST",body:JSON.stringify({name:n,stream:false})});toast(r.ok?"Pulled "+esc(n):"Pull failed",r.ok?"good":"bad");rerender("models")}catch(e){toast("Pull failed: "+esc(e.message),"bad")}}};
+
+/* ================= BACKGROUND FX ================= */
+(function fx(){const c=$("#fx"),x=c.getContext("2d");let P=[];const rs=()=>{c.width=innerWidth;c.height=innerHeight;P=Array.from({length:Math.min(90,innerWidth/16)},()=>({x:Math.random()*c.width,y:Math.random()*c.height,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25}))};rs();addEventListener("resize",rs);
+ const col=()=>getComputedStyle(document.body).getPropertyValue("--accent").trim()||"#22d3ee";
+ (function loop(){x.clearRect(0,0,c.width,c.height);const a=col();x.fillStyle=a;x.strokeStyle=a;
+  for(const p of P){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>c.width)p.vx*=-1;if(p.y<0||p.y>c.height)p.vy*=-1;x.globalAlpha=.6;x.beginPath();x.arc(p.x,p.y,1.4,0,7);x.fill()}
+  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const d=Math.hypot(P[i].x-P[j].x,P[i].y-P[j].y);if(d<120){x.globalAlpha=(1-d/120)*.18;x.beginPath();x.moveTo(P[i].x,P[i].y);x.lineTo(P[j].x,P[j].y);x.stroke()}}
+  requestAnimationFrame(loop)})()})();
+
+/* ================= KEYBOARD (mirrors OS shortcuts) ================= */
+addEventListener("keydown",e=>{
+ if(e.key==="Escape"){toggleLauncher(false);return}
+ if((e.key==="Meta"||e.key==="OS")&&!e.repeat){toggleLauncher();return}
+ if(e.altKey&&e.code==="Space"){e.preventDefault();openApp("assistant")}       // OS: Super+Space voice question
+ if(e.altKey&&e.code==="KeyA"){e.preventDefault();openApp("text")}             // OS: Super+A selected-text helper
+ if(e.altKey&&e.code==="KeyR"){e.preventDefault();openApp("voice")}            // OS: Super+R read aloud
+ if(e.altKey&&e.shiftKey&&e.code==="KeyS"){e.preventDefault();openApp("screen")}// OS: Super+Shift+S look at screen
+ if(e.ctrlKey&&e.code==="Space"){e.preventDefault();toggleLauncher()}
+});
+
+function powerMenu(){const c=prompt("Type: logout, reboot or poweroff");if(c&&["logout","reboot","poweroff"].includes(c.trim().toLowerCase()))native(c.trim().toLowerCase())}
+if(NATIVE){$("#pwrPill").style.display="";if(LIVE)$("#instPill").style.display=""}
+/* ================= START ================= */
+applyLogo();applyPrefs();renderDock();tick();setInterval(tick,1000);
+setTimeout(()=>{$("#boot").classList.add("out");setTimeout(()=>{$("#boot").remove();if(!localStorage.getItem("vantix.welcomed")){localStorage.setItem("vantix.welcomed","1");openApp("welcome")}},800)},2700);
+</script>
+</body>
+</html>
