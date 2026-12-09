@@ -8,7 +8,7 @@
 
 ## 1. Download
 
-From the [Releases](../../../releases) page, download either:
+From the [Releases](https://github.com/gstvslzr/Vantix-OS/releases) page, download either:
 
 - **Option A:** the single file `VantixOS_1.2_amd64.iso` plus `SHA256SUMS-1.2.txt`, or
 - **Option B:** all `VantixOS_1.2_amd64.iso.partNNN` files plus `SHA256SUMS-1.2.txt` and `join_VantixOS_1.2.sh`, if a single 1.6 GB download is a problem.

@@ -6,7 +6,7 @@ An AI-first Linux desktop distribution. Vantix OS boots into the **Vantix shell*
 
 ## Download
 
-ISOs are published on the [Releases](../../releases) page, not in the git tree (each is ~1.6 GB, over GitHub's 100 MB file limit).
+ISOs are published on the [Releases](https://github.com/gstvslzr/Vantix-OS/releases) page, not in the git tree (each is ~1.6 GB, over GitHub's 100 MB file limit).
 
 | Version | File | SHA-256 |
 |---|---|---|
@@ -45,6 +45,8 @@ shell/archive/                   earlier shell versions 1.0 – 1.4
 scripts/join_VantixOS_<ver>.sh   rebuild an ISO from split parts and verify it
 checksums/SHA256SUMS-<ver>.txt   SHA-256 for each ISO and each split part
 docs/INSTALL.md                  download, verify, write to USB, boot, install
+docs/releases/                   release notes per version
+scripts/publish_release.sh       maintainer: publish an ISO release with gh
 CHANGELOG.md                     release history
 ```
 
